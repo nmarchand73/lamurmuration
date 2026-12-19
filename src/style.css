@@ -53,8 +53,8 @@ canvas { display: block; }
   bottom: 12px;
   transform: none;
   display: flex;
-  flex-wrap: nowrap;
-  justify-content: flex-start;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px 10px;
   align-items: center;
   padding: 8px 12px;
@@ -62,8 +62,6 @@ canvas { display: block; }
   border: 1px solid var(--line);
   border-radius: 16px;
   backdrop-filter: blur(16px);
-  max-width: none;
-  overflow-x: auto;
 }
 
 .field {
@@ -138,7 +136,7 @@ canvas { display: block; }
 #hud {
   position: fixed;
   left: 20px;
-  bottom: 118px;
+  top: 108px; /* en haut : la barre peut occuper plusieurs lignes en bas */
   color: var(--ink);
   font: 12px/1.55 ui-monospace, SFMono-Regular, monospace;
   background: var(--glass);
@@ -167,7 +165,7 @@ body.ui-hidden #hud {
   .hint { display: none; }
   .field { min-width: 92px; }
   .field input[type="range"] { width: 92px; }
-  #hud { bottom: 92px; left: 12px; max-width: calc(100vw - 24px); }
+  #hud { top: 82px; left: 12px; max-width: calc(100vw - 24px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

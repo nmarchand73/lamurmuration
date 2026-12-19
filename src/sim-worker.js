@@ -6,7 +6,7 @@ let flock = null;
 function postState(doMeasure) {
   const pos = flock.pos.slice();
   const vel = flock.vel.slice();
-  const roll = flock.roll.slice();
+  const roll = flock.bank.slice();
   self.postMessage({
     type: 'state',
     n: flock.n,

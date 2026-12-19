@@ -24,6 +24,7 @@ export class Flock {
     this.pos = new Float32Array(n * 3);
     this.vel = new Float32Array(n * 3);
     this.roll = new Float32Array(n);
+    this.bank = new Float32Array(n); // inclinaison affichée : roulis + virage porté par l'inertie
     this.cruise = new Float32Array(n);
     this.nb = new Int32Array(n * K);
     this.nbCount = new Uint8Array(n);
@@ -474,6 +475,11 @@ export class Flock {
       pos[i3] = x + vel[i3] * dt;
       pos[i3 + 1] = y + vel[i3 + 1] * dt;
       pos[i3 + 2] = z + vel[i3 + 2] * dt;
+
+      // Affichage seulement : l'inertie fait déjà tourner la vitesse, l'ajouter au roulis
+      // physique ferait tourner l'oiseau deux fois.
+      const lean = this.roll[i] + Math.atan((this.spin[i] * clamped) / G);
+      this.bank[i] = Math.max(-maxRoll, Math.min(maxRoll, lean));
     }
   }
 }

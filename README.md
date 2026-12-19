@@ -50,7 +50,7 @@ Commandes : souris pour tourner et zoomer, survol du vol pour écarter les oisea
 
 ## Inertie de virage (expérimentale)
 
-La case **Inertie** ajoute une inertie de virage, d'après Attanasi 2014. Elle est décochée par défaut. Cochée, un virage lancé par 10 oiseaux se propage à environ 10 à 15 m/s (10 à 20 m/s observés). En contrepartie : l'onde s'atténue dans les grands vols, l'alignement monte à 1,00, le vol s'aplatit beaucoup (vers 1 : 10 : 12 à 2 000 oiseaux) et les oiseaux ne s'inclinent pas quand l'inertie les fait tourner. L'échange réciproque entre voisins est une adaptation propre à ce projet.
+La case **Inertie** ajoute une inertie de virage, d'après Attanasi 2014. Elle est décochée par défaut. Cochée, un virage lancé par 10 oiseaux se propage à environ 10 à 15 m/s (10 à 20 m/s observés). En contrepartie : l'onde s'atténue dans les grands vols, l'alignement monte à 1,00, le vol s'aplatit beaucoup (vers 1 : 10 : 12 à 2 000 oiseaux) et l'inclinaison des oiseaux sous l'effet de l'inertie est seulement visuelle. L'échange réciproque entre voisins est une adaptation propre à ce projet.
 
 À un pas de 50 ms, l'inertie disloque le vol : le pas est donc limité à 33 ms quand le calcul ne suit pas.
 
