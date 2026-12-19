@@ -46,6 +46,7 @@ Commandes : souris pour tourner et zoomer, survol du vol pour écarter les oisea
 - **un virage ne se propage pas** : des initiateurs qui tournent de 90° ne sont pas suivis (écart médian d'environ 10° près d'eux, presque nul au loin dans les grands vols), alors qu'on observe une propagation à 10 à 20 m/s avec très peu d'atténuation ;
 - l'onde d'alarme atteint tout le vol à environ 16 à 36 m/s, mais elle vient d'une règle de contagion écrite dans le code, pas des interactions de vol ;
 - le vol s'allonge trop (environ 1 : 2,5 : 11 après 30 s, pour 1 : 2,8 : 5,6 observé) ; baisser la cohésion à 0,7 et renforcer le rappel au dortoir le réduit sans le résoudre, au prix d'un écart à l'article ;
+- le faucon (touche F) chasse pendant 20 s : il pique sur un oiseau du bord, remonte et recommence. Cette stratégie est un choix du projet, sans observations à l'appui, et il ne capture rien. Il détache parfois une partie du vol, qui met jusqu'à 75 s à revenir ;
 - un faucon finit par alarmer presque tout le vol ; rien n'a été lu qui permette de dire si c'est réaliste.
 
 ## Inertie de virage (expérimentale)

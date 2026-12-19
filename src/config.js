@@ -31,10 +31,13 @@ export const PARAMS = {
   roostHeight: 46, // m
   flatten: 1.22, // cohésion verticale : vols aplatis, un peu plus d'épaisseur en virage
   falconSpeed: 25, // m/s
+  falconAccel: 60, // m/s², limite de virage du faucon
+  huntTime: 20, // s, durée d'une chasse
   alarmRadius: 12, // m
   spectacle: false, // formes chorégraphiées (ruban, vide, scission)
   waveSpeed: 0, // inertie de virage : 0 = désactivée
   spinDamping: 0.3, // 1/s, amortissement du taux de virage
+  spinDampingAlarm: 4, // 1/s, pendant et juste après une fuite
   speedScale: 1, // multiplicateur de la vitesse de croisière
   cruiseSpread: 0.04, // écart des vitesses de croisière entre oiseaux (0,04 = ± 2 %)
   envelopePull: 0.01, // N/m, rappel vers le centre pour les oiseaux égarés loin du vol

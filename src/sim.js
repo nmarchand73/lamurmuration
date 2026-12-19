@@ -230,6 +230,8 @@ export class Flock {
     this.splitGap = 0;
   }
 
+  // Chasse : le faucon pique sur un oiseau du bord, le dépasse, remonte puis recommence.
+  // Stratégie choisie pour ce projet, sans observations à l'appui. Aucun oiseau n'est capturé.
   attack() {
     const c = this.centroid();
     const f = this.falcon;
@@ -238,14 +240,62 @@ export class Flock {
     const d = [c[0] - f.pos[0], c[1] - f.pos[1], c[2] - f.pos[2]];
     const l = Math.hypot(...d);
     f.vel = d.map((v) => (v / l) * this.p.falconSpeed);
-    f.t = 4.5;
+    f.t = this.p.huntTime;
     f.active = true;
+    f.passes = 0;
+    this.chooseTarget();
+  }
+
+  // parmi quelques oiseaux tirés au sort : le plus exposé (au bord) et le plus proche
+  chooseTarget() {
+    const f = this.falcon;
+    let best = -Infinity;
+    for (let k = 0; k < 40; k++) {
+      const i = Math.floor(this.rand() * this.n);
+      const d = Math.hypot(this.pos[i * 3] - f.pos[0], this.pos[i * 3 + 1] - f.pos[1], this.pos[i * 3 + 2] - f.pos[2]);
+      const score = this.border[i] * 40 - d;
+      if (score > best) { best = score; f.target = i; }
+    }
+    f.climb = 0;
+    f.dive = 0;
   }
 
   stepFalcon(dt) {
     const f = this.falcon;
     if (!f.active) return;
-    for (let k = 0; k < 3; k++) f.pos[k] += f.vel[k] * dt;
+    const { falconSpeed, falconAccel } = this.p;
+    const i = f.target;
+    let want;
+    if (f.climb > 0) {
+      // ressource : droit devant et vers le haut avant de repiquer
+      f.climb -= dt;
+      const h = Math.hypot(f.vel[0], f.vel[2]) || 1;
+      want = [f.vel[0] / h, 0.6, f.vel[2] / h];
+      if (f.climb <= 0) this.chooseTarget();
+    } else {
+      // interception : viser là où l'oiseau sera
+      const to = [0, 1, 2].map((k) => this.pos[i * 3 + k] - f.pos[k]);
+      const d = Math.hypot(...to);
+      const lead = Math.min(1, d / falconSpeed);
+      want = to.map((v, k) => v + this.vel[i * 3 + k] * lead);
+      f.dive += dt;
+      if (d < 3 || f.dive > 6) {
+        if (d < 3) f.passes++;
+        f.climb = 1.2;
+      }
+    }
+    const l = Math.hypot(...want) || 1;
+    // le faucon ne peut pas virer plus sec que son accélération maximale
+    const acc = want.map((v, k) => ((v / l) * falconSpeed - f.vel[k]) / 0.3);
+    const a = Math.hypot(...acc);
+    const scale = a > falconAccel ? falconAccel / a : 1;
+    for (let k = 0; k < 3; k++) f.vel[k] += acc[k] * scale * dt;
+    const speed = Math.hypot(...f.vel) || 1;
+    for (let k = 0; k < 3; k++) {
+      f.vel[k] *= falconSpeed / speed;
+      f.pos[k] += f.vel[k] * dt;
+    }
+    f.pos[1] = Math.max(8, f.pos[1]);
     f.t -= dt;
     if (f.t <= 0) f.active = false;
   }
@@ -269,7 +319,9 @@ export class Flock {
       }
     }
     for (let i = 0; i < n; i++) {
-      spin[i] += (spinGain[i] - p.spinDamping * spin[i]) * dt;
+      // un oiseau qui fuit suit sa manœuvre, pas la rotation de ses voisins
+      const damping = this.alarm[i] !== 0 ? p.spinDampingAlarm : p.spinDamping;
+      spin[i] += (spinGain[i] - damping * spin[i]) * dt;
       const a = spin[i] * dt, c = Math.cos(a), s = Math.sin(a);
       const x = vel[i * 3], z = vel[i * 3 + 2];
       vel[i * 3] = x * c - z * s;
