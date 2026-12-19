@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { groundAt, FIELDS } from './terrain.js';
 import { shoreRadius } from './shore.js';
 import { SUN_DIR } from './world.js';
+import { canopyAt } from './vegetation.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp = THREE.MathUtils.clamp;
@@ -21,7 +22,7 @@ const SCENARIOS = {
     aube: [['depart', 12], ['travelling', 9], ['longue', 10]],
     aller: [['travelling', 10], ['dedans', 8], ['survol', 11], ['passage', 10]],
     champs: [['pose', 20], ['herbe', 9], ['champ', 11], ['herbe', 8], ['survol', 9]],
-    retour: [['survol', 10], ['travelling', 9], ['passage', 10], ['longue', 10]],
+    retour: [['envol', 12], ['travelling', 9], ['passage', 10], ['survol', 10], ['longue', 10]],
     soir: [['longue', 11], ['travelling', 9], ['ouverture', 12], ['zenith', 9], ['reflet', 11]],
   },
   // un observateur à pied : la caméra ne quitte jamais le sol
@@ -31,6 +32,7 @@ const SCENARIOS = {
     coucher: [['coucher', 15], ['plongeon', 12], ['reflet', 10]],
     aube: [['depart', 14], ['guet', 12]],
     champs: [['pose', 20], ['herbe', 11], ['champ', 13]],
+    retour: [['envol', 14], ['guet', 12], ['jumelles', 10]],
   },
   // parmi les oiseaux
   proche: {
@@ -38,6 +40,7 @@ const SCENARIOS = {
     faucon: [['arriere', 7], ['face', 5], ['dessous', 6]],
     coucher: [['arriere', 11], ['travelling', 9], ['plongeon', 11]],
     champs: [['pose', 20], ['herbe', 12], ['champ', 10]],
+    retour: [['envol', 12], ['arriere', 9], ['travelling', 10], ['face', 9]],
   },
   // la forme du vol sur le paysage
   dessus: {
@@ -85,6 +88,8 @@ export function createMontage({ still = false } = {}) {
 
   function cut(ctx) {
     const sequence = SCENARIOS[view][context] || SCENARIOS[view].calme;
+    // l'envol n'a lieu qu'une fois : au tour suivant du découpage on le saute
+    if (index >= sequence.length && sequence[index % sequence.length][0] === 'envol') index++;
     const [next, duration] = sequence[index % sequence.length];
     index++;
     count++;
@@ -201,6 +206,18 @@ export function createMontage({ still = false } = {}) {
       goal.target.copy(focus);
       goal.target.y = ground + Math.max(0, focus.y - ground) * 0.55; // le sol reste dans le cadre
       goal.fov = lens(goal.pos.distanceTo(focus), spread, 0.6, 34, 52);
+    },
+    // l'envol : au ras du champ côté lac, ils se lèvent et nous passent au-dessus
+    envol({ focus, spread }, goal) {
+      const [fx, fz] = fieldNear(base);
+      want.set(fx, 0, fz).normalize(); // ils repartent vers le lac
+      across.crossVectors(want, UP).multiplyScalar(side);
+      goal.pos.set(fx, 0, fz).addScaledVector(want, -48).addScaledVector(across, 16);
+      above(goal.pos, 1.5);
+      const ground = groundAt(fx, fz);
+      goal.target.copy(focus);
+      goal.target.y = ground + Math.max(2, (focus.y - ground) * 0.8);
+      goal.fov = lens(goal.pos.distanceTo(focus), spread, 0.6, 40, 62);
     },
     // au champ, à hauteur d'oiseau, longue focale
     herbe({ focus }, goal, t) {
@@ -370,7 +387,47 @@ export function createMontage({ still = false } = {}) {
   });
 
   // ces plans suivent leur sujet à l'image près ; les autres avec un léger retard d'opérateur
-  const TIGHT = new Set(['dedans', 'face', 'epaule', 'traque', 'attaque', 'serre', 'ouverture', 'plongeon', 'survol', 'pose']);
+  const TIGHT = new Set(['dedans', 'face', 'epaule', 'traque', 'attaque', 'serre', 'ouverture', 'plongeon', 'survol', 'pose', 'envol']);
+
+  // plans tournés de loin ou d'en bas : à la coupe on cherche une trouée entre les arbres,
+  // en tournant autour du sujet, et à défaut on monte juste au-dessus des cimes
+  const FROM_AFAR = new Set(['guet', 'jumelles', 'reflet', 'ouverture', 'depart', 'longue', 'panique', 'zenith']);
+  const probe = { pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 48 };
+  let turn = 0, lift = 0;
+  const swing = (goal, angle) => goal.pos.sub(goal.target).applyAxisAngle(UP, angle).add(goal.target);
+
+  // de combien monter pour que ni la caméra ni son regard proche ne soient dans un feuillage
+  function hidden(pos, target) {
+    const length = pos.distanceTo(target);
+    let need = 0;
+    for (let d = 0; d < Math.min(70, length * 0.8); d += 2.5) {
+      const f = d / length;
+      const top = canopyAt(pos.x + (target.x - pos.x) * f, pos.z + (target.z - pos.z) * f);
+      if (top) need = Math.max(need, (top + 1 - target.y * f) / (1 - f) - pos.y);
+    }
+    return need;
+  }
+
+  function findGap(ctx) {
+    turn = 0;
+    lift = 0;
+    if (!FROM_AFAR.has(name)) return;
+    let best = Infinity;
+    for (const angle of [0, 0.15, -0.15, 0.35, -0.35, 0.6, -0.6, 0.9, -0.9]) {
+      let need = 0;
+      for (const t of [0, 0.5, 1]) {
+        SHOTS[name](ctx, probe, t);
+        swing(probe, angle);
+        const edge = rad(probe.fov) * 0.5;
+        for (const side of [0, edge, -edge]) {
+          look.copy(probe.target).sub(probe.pos).applyAxisAngle(UP, side).add(probe.pos);
+          need = Math.max(need, hidden(probe.pos, look));
+        }
+      }
+      if (need < best) { best = need; turn = angle; lift = need; }
+      if (need <= 0) break;
+    }
+  }
 
   return {
     get shot() { return name; },
@@ -397,7 +454,13 @@ export function createMontage({ still = false } = {}) {
       }
       if (!still) age += dt;
       const t = clamp(age / length, 0, 1);
+      if (fresh) {
+        findGap(ctx);
+        look.copy(ctx.focus);
+      }
       SHOTS[name](ctx, goal, t);
+      if (turn) swing(goal, turn);
+      goal.pos.y += lift;
 
       if (!TIGHT.has(name)) {
         aim.copy(goal.target);

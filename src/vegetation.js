@@ -151,6 +151,34 @@ function farConifer() {
   return merge([{ geo: new THREE.ConeGeometry(2.5, 11, 5, 1, true).translate(0, 6, 0), color: [0.034, 0.066, 0.044] }]);
 }
 
+// les cimes, rangées par cases : la caméra les consulte pour ne pas filmer depuis un feuillage
+const CELL = 10;
+const crowns = new Map();
+const key = (x, z) => Math.floor(x / CELL) * 100003 + Math.floor(z / CELL);
+function record(spots, radius, height) {
+  for (const { matrix } of spots) {
+    const e = matrix.elements;
+    const wide = Math.hypot(e[0], e[1], e[2]), tall = e[5];
+    const crown = { x: e[12], z: e[14], r: radius * wide, top: e[13] + height * tall };
+    const k = key(crown.x, crown.z);
+    if (!crowns.has(k)) crowns.set(k, []);
+    crowns.get(k).push(crown);
+  }
+}
+
+// hauteur du feuillage à cet endroit (0 : rien au-dessus)
+export function canopyAt(x, z) {
+  let top = 0;
+  for (let i = -1; i <= 1; i++) {
+    for (let j = -1; j <= 1; j++) {
+      for (const c of crowns.get(key(x + i * CELL, z + j * CELL)) || []) {
+        if (c.top > top && Math.hypot(x - c.x, z - c.z) < c.r + 1) top = c.top;
+      }
+    }
+  }
+  return top;
+}
+
 const TILE = 400, REACH = 2400; // m : côté d'une tuile, rayon planté autour du lac
 const DETAIL = 550, VISIBLE = 2300; // m : arbres détaillés jusqu'ici, puis simplifiés, puis rien
 
@@ -213,6 +241,9 @@ export function createVegetation(scene, uniforms) {
       const bushes = scatterTile(rand, x0, z0, 260, (x, z, inland) => ({
         first: (0.15 + 0.85 * noise2(x * 0.03 + 11, z * 0.03) ** 2) * (inland < 330 ? 1 : 0.3), height: () => 1,
       }), (r) => 0.6 + r() * 1.1);
+      record(leafy, 4.2, 10);
+      record(firs, 2.8, 11.5);
+      record(bushes, 2.2, 2);
       tiles.push({
         x: cx, z: cz,
         near: [
