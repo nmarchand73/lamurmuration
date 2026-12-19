@@ -321,7 +321,9 @@ const mistFragment = /* glsl */ `
     float n = noise(uv) * 0.6 + noise(uv * 2.3) * 0.4;
     float edge = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x)
       * smoothstep(0.0, 0.18, vUv.y) * smoothstep(1.0, 0.82, vUv.y);
-    float alpha = n * 0.2 * edge;
+    // la nappe reste sur le lac : plus loin elle dessinait des plaques pâles sur les creux
+    float lake = 1.0 - smoothstep(150.0, 185.0, length(vUv - 0.5) * 900.0);
+    float alpha = n * 0.2 * edge * lake;
     gl_FragColor = vec4(uFogColor * 1.12, alpha);
   }
 `;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createFalcon } from './falcon.js';
-import { groundAt } from './terrain.js';
+import { createDirector } from './director.js';
 import { createRide } from './ride.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -50,9 +50,9 @@ const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.4, 40
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
-controls.maxPolarAngle = Math.PI * 0.72;
+controls.maxPolarAngle = Math.PI * 0.92; // l'observateur au sol regarde haut
 controls.minDistance = 8;
-controls.maxDistance = 320;
+controls.maxDistance = 420;
 
 const world = await createWorld(scene);
 
@@ -142,9 +142,7 @@ let pendingTime = 0; // temps simulé pas encore envoyé au calcul
 let measureDue = false; // les mesures coûtent cher : une fois par seconde
 // au-delà, la simulation ralentit plutôt que de devenir instable
 const MAX_STEP = 1 / 30; // à 50 ms, inertie de virage activée, le vol se disloque
-const follow = new THREE.Vector3();
 const identity = new THREE.Matrix4();
-const lead = new THREE.Vector3();
 
 function applyState(state) {
   renderState.n = state.n;
@@ -227,82 +225,18 @@ function rebuild() {
       metrics: null,
     });
   }
-  follow.set(0, PARAMS.roostHeight, -40);
+  director.reset([0, PARAMS.roostHeight, -40]);
   setView();
 }
 
 let wingPhase = 0;
 const ride = createRide(camera);
+const director = createDirector(camera, controls, { still: reducedMotion });
 const look = new THREE.Vector2();
 
-// vue Faucon : la caméra se tient derrière lui et un peu au-dessus.
-// On impose position et visée à chaque image (le suivi du vol les déplace avant).
-let chasing = false;
-const chaseOffset = new THREE.Vector3(), chaseWanted = new THREE.Vector3();
-function chaseFalcon(dt) {
-  const f = renderState.falcon;
-  if (ui.view !== 'faucon' || !f.active) {
-    if (chasing && ui.view === 'faucon') setView(); // chasse finie : retour sur le vol
-    chasing = false;
-    return;
-  }
-  // en piqué la caméra passe au-dessus
-  chaseWanted.set(f.vel[0], 0, f.vel[2]).normalize().multiplyScalar(-24);
-  chaseWanted.y = 10 - (f.vel[1] / Math.hypot(...f.vel)) * 8;
-  // seul le décalage est lissé : le faucon reste au centre de l'image
-  chaseOffset.lerp(chaseWanted, chasing ? Math.min(1, dt * 3) : 1);
-  controls.target.fromArray(f.pos);
-  camera.position.copy(controls.target).add(chaseOffset);
-  chasing = true;
-}
-
-// le vol a quitté le lac : la vue Sol le suit à terre, sans la contre-plongée du lac
-const away = () => Math.hypot(follow.x, follow.z) > 160;
-const lift = () => (ui.view === 'sol' && !away() ? 24 : 0);
-// vue Sol : la caméra reste sur l'eau, sinon elle finit dans les roseaux de la rive
-const SHORE_LIMIT = 100;
-function keepOffShore() {
-  // en voyage, la caméra accompagne le vol à terre
-  if (ui.view !== 'sol' || away()) return;
-  const r = Math.hypot(camera.position.x, camera.position.z);
-  if (r > SHORE_LIMIT) {
-    camera.position.x *= SHORE_LIMIT / r;
-    camera.position.z *= SHORE_LIMIT / r;
-  }
-}
 function setView() {
-  controls.target.copy(follow);
-  controls.target.y -= lift();
-  // dans la peau d'un oiseau : champ plus large, plans très proches visibles, souris pour la tête
-  const riding = ui.view === 'oiseau';
-  controls.enabled = !riding;
-  camera.fov = riding ? 78 : 48;
-  camera.near = riding ? 0.15 : 0.4;
-  camera.updateProjectionMatrix();
-  if (!riding) ride.leave();
-  switch (ui.view) {
-    case 'sol':
-      camera.position.set(follow.x + 48, 3.2, follow.z + 22);
-      break;
-    case 'proche':
-      camera.position.set(follow.x + 22, follow.y + 4, follow.z + 28);
-      break;
-    case 'dessus':
-      camera.position.set(follow.x, follow.y + 78, follow.z + 6);
-      break;
-    case 'cinema':
-      camera.position.set(follow.x + 58, follow.y + 7, follow.z + 34);
-      break;
-    case 'oiseau': // ride place la caméra à chaque image
-      break;
-    case 'faucon': // pendant la chasse, chaseFalcon prend le relais
-      camera.position.set(follow.x + 22, follow.y + 4, follow.z + 28);
-      break;
-    default: {
-      const exhaustive = ui.view;
-      throw new Error(`vue inconnue : ${exhaustive}`);
-    }
-  }
+  if (ui.view !== 'oiseau') ride.leave();
+  director.setView(ui.view);
 }
 
 rebuild();
@@ -424,7 +358,6 @@ for (const btn of viewButtons) {
     const again = ui.view === 'oiseau' && btn.dataset.view === 'oiseau';
     ui.view = btn.dataset.view;
     for (const other of viewButtons) other.setAttribute('aria-pressed', String(other === btn));
-    chasing = false;
     setView();
     if (again) ride.swap(renderState); // second clic : un autre oiseau
     // rien à suivre sans faucon : on lance la chasse
@@ -504,8 +437,7 @@ addEventListener('resize', () => {
 });
 
 const clock = new THREE.Timer();
-let frames = 0, since = 0, cinemaAngle = 0;
-const center = new THREE.Vector3(), delta = new THREE.Vector3();
+let frames = 0, since = 0;
 
 renderer.setAnimationLoop((now) => {
   clock.update(now);
@@ -574,7 +506,7 @@ renderer.setAnimationLoop((now) => {
     falconMesh.userData.pose(wingPhase, f.flap ?? 1, f.fold || 0);
   }
 
-  pointerPlane.constant = -follow.y;
+  pointerPlane.constant = -director.focus.y;
   const pointerFresh = performance.now() - pointerMovedAt < 450;
   if (pointerInside && !dragging && pointerFresh && ui.view !== 'oiseau') {
     raycaster.setFromCamera(pointerNdc, camera);
@@ -588,34 +520,7 @@ renderer.setAnimationLoop((now) => {
     flock.setPointer(0, 0, 0, false);
   }
 
-  if (ui.follow) {
-    center.fromArray(renderState.centroid);
-    const mv = renderState.meanVelocity;
-    lead.set(mv[0], 0, mv[2]);
-    if (lead.lengthSq() > 1e-4) lead.normalize().multiplyScalar(8);
-    center.add(lead);
-    delta.copy(center).sub(follow).multiplyScalar(Math.min(1, dt * 1.2));
-    follow.add(delta);
-    controls.target.copy(follow);
-    controls.target.y -= lift();
-    camera.position.x += delta.x;
-    camera.position.z += delta.z;
-    if (ui.view !== 'sol') camera.position.y += delta.y;
-  }
-
-  if ((ui.view === 'cinema' || ui.spectacle) && !ui.pause && !reducedMotion) {
-    cinemaAngle += dt * 0.055;
-    const radius = 72 + Math.sin(cinemaAngle * 0.6) * 8;
-    camera.position.x = follow.x + Math.cos(cinemaAngle) * radius;
-    camera.position.z = follow.z + Math.sin(cinemaAngle) * radius;
-    camera.position.y = follow.y + 6 + Math.sin(cinemaAngle * 0.7) * 5;
-  }
-
-  chaseFalcon(dt);
-  if (ui.view === 'sol' && away()) camera.position.y = 0; // au ras du sol, voir ci-dessous
-  // la caméra ne passe pas sous les collines
-  camera.position.y = Math.max(camera.position.y, groundAt(camera.position.x, camera.position.z) + 4);
-  camera.lookAt(controls.target);
+  director.update(real, renderState, { tracking: ui.follow, paused: ui.pause });
   // en journée il ne fait pas nuit noire : l'aube se lève à mesure que les vagues partent
   const dusk = (renderState.roost.landed / renderState.n || 0) * (dayStep ? 0.25 : 1);
   gradePass.uniforms.uDusk.value += (dusk - gradePass.uniforms.uDusk.value) * Math.min(1, dt * 0.8);
@@ -623,7 +528,6 @@ renderer.setAnimationLoop((now) => {
     ride.update(dt, renderState, pointerInside ? pointerNdc : look.set(0, 0));
   } else {
     controls.update();
-    keepOffShore();
   }
   world.update(camera, birdUniforms.uTime.value);
   gradePass.uniforms.uTime.value = birdUniforms.uTime.value;
@@ -688,6 +592,7 @@ window.murmuration = {
     return { bird: i, distance };
   },
   get roost() { return { ...renderState.roost, dusk: gradePass.uniforms.uDusk.value }; },
+  get shot() { return director.shot; },
   get camera() {
     return { x: camera.position.x, y: camera.position.y, z: camera.position.z };
   },
