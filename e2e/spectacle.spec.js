@@ -49,6 +49,18 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
   await page.keyboard.press('KeyS');
   await expect(page.getByRole('heading', { name: 'La murmuration' })).toBeVisible();
 
+  // dans la peau d'un oiseau ; un second clic en change, V en sort
+  const rider = () => page.evaluate(() => window.murmuration.rider);
+  await page.getByRole('button', { name: 'Être un oiseau' }).click();
+  const resumeRide = page.getByRole('button', { name: 'Reprendre' });
+  if (await resumeRide.count()) await resumeRide.click();
+  await expect.poll(async () => (await rider())?.distance ?? 99).toBeLessThan(1.5);
+  const first = (await rider()).bird;
+  await page.getByRole('button', { name: 'Être un oiseau' }).click();
+  await expect.poll(async () => (await rider()).bird).not.toBe(first);
+  await page.keyboard.press('v');
+  expect(await rider()).toBeNull();
+
   // le coucher interdit la chasse ; « Nouvelle soirée » rend le vol entier
   await page.getByRole('button', { name: 'Coucher' }).click();
   const resume = page.getByRole('button', { name: 'Reprendre' });

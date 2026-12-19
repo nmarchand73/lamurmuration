@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createFalcon } from './falcon.js';
+import { createRide } from './ride.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -229,6 +230,8 @@ function rebuild() {
 }
 
 let wingPhase = 0;
+const ride = createRide(camera);
+const look = new THREE.Vector2();
 
 // vue Faucon : la caméra se tient derrière lui et un peu au-dessus.
 // On impose position et visée à chaque image (le suivi du vol les déplace avant).
@@ -265,6 +268,13 @@ function keepOffShore() {
 function setView() {
   controls.target.copy(follow);
   controls.target.y -= lift();
+  // dans la peau d'un oiseau : champ plus large, plans très proches visibles, souris pour la tête
+  const riding = ui.view === 'oiseau';
+  controls.enabled = !riding;
+  camera.fov = riding ? 78 : 48;
+  camera.near = riding ? 0.15 : 0.4;
+  camera.updateProjectionMatrix();
+  if (!riding) ride.leave();
   switch (ui.view) {
     case 'sol':
       camera.position.set(follow.x + 48, 3.2, follow.z + 22);
@@ -277,6 +287,8 @@ function setView() {
       break;
     case 'cinema':
       camera.position.set(follow.x + 58, follow.y + 7, follow.z + 34);
+      break;
+    case 'oiseau': // ride place la caméra à chaque image
       break;
     case 'faucon': // pendant la chasse, chaseFalcon prend le relais
       camera.position.set(follow.x + 22, follow.y + 4, follow.z + 28);
@@ -368,10 +380,12 @@ soundBtn.addEventListener('click', () => {
 });
 for (const btn of viewButtons) {
   btn.addEventListener('click', () => {
+    const again = ui.view === 'oiseau' && btn.dataset.view === 'oiseau';
     ui.view = btn.dataset.view;
     for (const other of viewButtons) other.setAttribute('aria-pressed', String(other === btn));
     chasing = false;
     setView();
+    if (again) ride.swap(renderState); // second clic : un autre oiseau
     // rien à suivre sans faucon : on lance la chasse
     if (ui.view === 'faucon' && !renderState.falcon.active) falconBtn.click();
   });
@@ -410,6 +424,10 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyS') setSpectacle(!ui.spectacle);
   if (e.code === 'KeyM') metricsBtn.click();
+  if (e.code === 'KeyV') {
+    const view = ui.view === 'oiseau' ? 'sol' : 'oiseau';
+    viewButtons.find((btn) => btn.dataset.view === view).click();
+  }
 });
 
 let dragging = false;
@@ -517,7 +535,7 @@ renderer.setAnimationLoop((now) => {
 
   pointerPlane.constant = -follow.y;
   const pointerFresh = performance.now() - pointerMovedAt < 450;
-  if (pointerInside && !dragging && pointerFresh) {
+  if (pointerInside && !dragging && pointerFresh && ui.view !== 'oiseau') {
     raycaster.setFromCamera(pointerNdc, camera);
     if (raycaster.ray.intersectPlane(pointerPlane, pointerHit)) {
       if (worker) worker.postMessage({ type: 'pointer', x: pointerHit.x, y: pointerHit.y, z: pointerHit.z, active: true });
@@ -555,8 +573,12 @@ renderer.setAnimationLoop((now) => {
   chaseFalcon(dt);
   const dusk = renderState.roost.landed / renderState.n || 0;
   gradePass.uniforms.uDusk.value += (dusk - gradePass.uniforms.uDusk.value) * Math.min(1, dt * 0.8);
-  controls.update();
-  keepOffShore();
+  if (ui.view === 'oiseau') {
+    ride.update(dt, renderState, pointerInside ? pointerNdc : look.set(0, 0));
+  } else {
+    controls.update();
+    keepOffShore();
+  }
   world.update(camera, birdUniforms.uTime.value);
   gradePass.uniforms.uTime.value = birdUniforms.uTime.value;
   composer.render();
@@ -611,6 +633,14 @@ window.murmuration = {
   get ui() { return ui; },
   get music() { return sound.music; },
   get effects() { return sound.effects; },
+  // distance entre la caméra et l'oiseau qu'on incarne (null hors de cette vue)
+  get rider() {
+    const i = ride.bird;
+    if (ui.view !== 'oiseau' || i < 0) return null;
+    const distance = Math.hypot(camera.position.x - renderState.pos[i * 3],
+      camera.position.y - renderState.pos[i * 3 + 1], camera.position.z - renderState.pos[i * 3 + 2]);
+    return { bird: i, distance };
+  },
   get roost() { return { ...renderState.roost, dusk: gradePass.uniforms.uDusk.value }; },
   get camera() {
     return { x: camera.position.x, y: camera.position.y, z: camera.position.z };

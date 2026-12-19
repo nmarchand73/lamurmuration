@@ -110,7 +110,9 @@ const birdVertex = /* glsl */ `
     float scale = uScale * mix(1.05, 1.85, smoothstep(18.0, 90.0, dist));
     local *= scale;
     // la surface gagnée est exagérée, pour que la bande se lise de loin
-    local.xz *= 1.0 + iWave * 1.4;
+    local.xz *= 1.0 + iWave * 1.4 * smoothstep(8.0, 30.0, dist);
+    // un voisin qui frôle l'œil (vue « Être un oiseau ») ne doit pas barrer l'image
+    local *= smoothstep(0.35, 1.6, dist);
 
     vec3 world = iPos + r2 * local.x + u2 * local.y + fwd * local.z;
     vec3 n = normalize(r2 * normal.x + u2 * normal.y + fwd * normal.z);
