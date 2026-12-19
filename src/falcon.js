@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Faucon pèlerin : x = droite, y = haut, z = bec. Envergure ≈ 2,7 m : grossi pour rester
 // lisible depuis la caméra (les étourneaux dessinés font ≈ 0,8 m).
-const SLATE = 0x0a0e18, DARK = 0x030407, RUST = 0x45200c, EDGE = 0xe8893a;
+const SLATE = 0x66748c, DARK = 0x1a1f2b, RUST = 0x9a683a;
 
 function mesh(triangles, color, side) {
   const geometry = new THREE.BufferGeometry();
@@ -10,28 +10,10 @@ function mesh(triangles, color, side) {
   return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, side, fog: false }));
 }
 
-// liseré orangé : détache le corps sombre de la terre, et garde un trait net
-// quand l'aile est vue par la tranche
-function outline(triangles) {
-  // le contour seulement : une arête partagée par deux triangles est intérieure
-  const edges = new Map();
-  for (const [a, b, c] of triangles) {
-    for (const edge of [[a, b], [b, c], [c, a]]) {
-      const key = edge.map(String).sort().join('|');
-      edges.set(key, edges.has(key) ? null : edge);
-    }
-  }
-  const points = [...edges.values()].filter(Boolean).flat(2);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: EDGE, fog: false }));
-}
-
-// silhouette sombre pour trancher sur le ciel : dos ardoise, dessous roux foncé
+// dos bleu ardoise (se détache de la terre), dessous roux foncé (tranche sur le ciel)
 const sheet = (triangles) => new THREE.Group().add(
   mesh(triangles, SLATE, THREE.FrontSide),
   mesh(triangles, RUST, THREE.BackSide),
-  outline(triangles),
 );
 
 export function createFalcon() {
