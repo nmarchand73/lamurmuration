@@ -126,6 +126,10 @@ let flock = null;
 let worker = null;
 let birds, attrs;
 let workerBusy = false;
+let pendingTime = 0; // temps simulé pas encore envoyé au calcul
+let measureDue = false; // les mesures coûtent cher : une fois par seconde
+// au-delà, la simulation ralentit plutôt que de devenir instable
+const MAX_STEP = 1 / 20;
 const follow = new THREE.Vector3();
 const identity = new THREE.Matrix4();
 const lead = new THREE.Vector3();
@@ -150,6 +154,7 @@ function startWorker() {
   if (worker) worker.terminate();
   worker = new Worker(new URL('./sim-worker.js', import.meta.url), { type: 'module' });
   workerBusy = false;
+  pendingTime = 0;
   worker.onmessage = (event) => {
     if (event.data.type !== 'state') return;
     applyState(event.data);
@@ -275,6 +280,8 @@ metricsBtn.addEventListener('click', () => {
   metricsBtn.setAttribute('aria-pressed', String(ui.showMetrics));
   hud.hidden = !ui.showMetrics;
   if (ui.showMetrics) hud.textContent = `${renderState.n} oiseaux`;
+  renderState.metrics = null;
+  measureDue = ui.showMetrics;
 });
 spectacleBtn.addEventListener('click', () => setSpectacle(!ui.spectacle));
 soundBtn.addEventListener('click', () => {
@@ -369,14 +376,18 @@ renderer.setAnimationLoop((now) => {
 
   if (!ui.pause && dt > 0) {
     if (worker) {
+      // les images passées pendant que le worker calcule ne sont pas perdues
+      pendingTime = Math.min(pendingTime + real, MAX_STEP);
       if (!workerBusy) {
         workerBusy = true;
         worker.postMessage({
           type: 'step',
-          dt,
+          dt: pendingTime,
           params: { speedScale: PARAMS.speedScale, wind: PARAMS.wind, spectacle: PARAMS.spectacle },
-          measure: ui.showMetrics,
+          measure: measureDue,
         });
+        pendingTime = 0;
+        measureDue = false;
       }
     } else if (flock) {
       flock.step(dt);
@@ -388,15 +399,20 @@ renderer.setAnimationLoop((now) => {
         falcon: flock.falcon,
         centroid: flock.centroid(),
         meanVelocity: flock.meanVelocity(),
-        metrics: ui.showMetrics ? measure(flock) : null,
+        metrics: measureDue ? measure(flock) : null,
       });
+      measureDue = false;
     }
     birdUniforms.uTime.value += dt;
-  } else if (ui.pause && ui.showMetrics && worker && !workerBusy) {
-    workerBusy = true;
-    worker.postMessage({ type: 'measure' });
-  } else if (ui.pause && ui.showMetrics && flock) {
-    renderState.metrics = measure(flock);
+  } else if (ui.pause && measureDue) {
+    if (worker && !workerBusy) {
+      workerBusy = true;
+      worker.postMessage({ type: 'measure' });
+      measureDue = false;
+    } else if (flock) {
+      renderState.metrics = measure(flock);
+      measureDue = false;
+    }
   }
 
   if (attrs) {
@@ -409,7 +425,8 @@ renderer.setAnimationLoop((now) => {
   falconMesh.visible = f.active;
   if (f.active) {
     falconMesh.position.fromArray(f.pos);
-    falconMesh.lookAt(f.pos[0] - f.vel[0], f.pos[1] - f.vel[1], f.pos[2] - f.vel[2]);
+    // lookAt oriente l'axe +z (le bec) vers la cible
+    falconMesh.lookAt(f.pos[0] + f.vel[0], f.pos[1] + f.vel[1], f.pos[2] + f.vel[2]);
   }
 
   pointerPlane.constant = -follow.y;
@@ -477,6 +494,7 @@ renderer.setAnimationLoop((now) => {
       : `${renderState.n} oiseaux   ${Math.round(frames / since)} images/s`;
     frames = 0;
     since = 0;
+    measureDue = true;
   } else if (!ui.showMetrics && since >= 1) {
     frames = 0;
     since = 0;
