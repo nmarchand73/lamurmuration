@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createFalcon } from './falcon.js';
+import { groundAt } from './terrain.js';
 import { createRide } from './ride.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -367,6 +368,10 @@ settingsBtn.addEventListener('click', () => showSettings(panel.hidden));
 addEventListener('keydown', (e) => { if (e.code === 'Escape') showSettings(false); });
 // un clic dans la scène referme le panneau
 renderer.domElement.addEventListener('pointerdown', () => showSettings(false));
+document.getElementById('tour').addEventListener('click', () => {
+  if (worker) worker.postMessage({ type: 'tour' });
+  else flock.startTour();
+});
 roostBtn.addEventListener('click', () => {
   if (renderState.roost.on || roostBtn.textContent !== 'Coucher') {
     rebuild(); // nouvelle soirée : tout le vol repart, de jour
@@ -581,6 +586,9 @@ renderer.setAnimationLoop((now) => {
   }
 
   chaseFalcon(dt);
+  // la caméra ne passe pas sous les collines
+  camera.position.y = Math.max(camera.position.y, groundAt(camera.position.x, camera.position.z) + 4);
+  camera.lookAt(controls.target);
   const dusk = renderState.roost.landed / renderState.n || 0;
   gradePass.uniforms.uDusk.value += (dusk - gradePass.uniforms.uDusk.value) * Math.min(1, dt * 0.8);
   if (ui.view === 'oiseau') {

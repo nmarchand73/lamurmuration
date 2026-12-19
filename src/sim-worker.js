@@ -55,6 +55,9 @@ self.onmessage = (event) => {
         postState(false);
       }
       break;
+    case 'tour':
+      if (flock) flock.startTour();
+      break;
     case 'pointer':
       if (flock) flock.setPointer(msg.x, msg.y, msg.z, msg.active);
       break;

@@ -1,6 +1,7 @@
 // Simulation CPU d'une murmuration. Aucun import de three : testable avec Node.
 // Repère : y vers le haut, unités SI.
 import { shoreRadius } from './shore.js';
+import { groundAt, HILLS } from './terrain.js';
 
 const G = 9.81;
 const K = 16; // taille maximale d'une liste de voisins
@@ -53,6 +54,9 @@ export class Flock {
     this.time = 0;
     this.roostX = 0;
     this.roostZ = 0;
+    this.excursion = null; // { start, angle } : sortie vers les collines en cours
+    this.nextTour = params.tourDelay;
+    this.tours = 0;
     this.windPhase = this.rand() * Math.PI * 2;
     this.shape = 'drift';
     this.shapeT = 0;
@@ -290,25 +294,70 @@ export class Flock {
       const i3 = i * 3;
       const dx = perch[i3] - pos[i3], dy = perch[i3 + 1] - pos[i3 + 1], dz = perch[i3 + 2] - pos[i3 + 2];
       const flat = Math.hypot(dx, dz);
-      const aim = dy + Math.min(28, Math.max(0, flat - 6) * 0.5);
+      // loin du lit, on reste au-dessus du relief
+      const clear = flat > 40 ? Math.max(0, groundAt(pos[i3] + vel[i3] * 3, pos[i3 + 2] + vel[i3 + 2] * 3) + 18 - pos[i3 + 1]) : 0;
+      const aim = dy + Math.min(28, Math.max(0, flat - 6) * 0.5) + clear * 4;
       const d = Math.hypot(dx, aim, dz) || 1e-3;
       const speed = Math.max(4, Math.min(p.roostSpeed, Math.hypot(flat, dy) * 0.7));
       vel[i3] += ((dx / d) * speed - vel[i3]) * ease;
       vel[i3 + 1] += ((aim / d) * speed - vel[i3 + 1]) * ease;
       vel[i3 + 2] += ((dz / d) * speed - vel[i3 + 2]) * ease;
       pos[i3] += vel[i3] * dt;
-      pos[i3 + 1] = Math.max(0.3, pos[i3 + 1] + vel[i3 + 1] * dt);
       pos[i3 + 2] += vel[i3 + 2] * dt;
+      pos[i3 + 1] = Math.max(groundAt(pos[i3], pos[i3 + 2]) + 0.3, pos[i3 + 1] + vel[i3 + 1] * dt);
       this.bank[i] *= 1 - ease;
       this.diveAge[i] += dt;
       const arrived = Math.hypot(dx, dy, dz) < 2.5;
-      if (arrived || this.diveAge[i] > 30) {
+      if (arrived || this.diveAge[i] > 60) {
         if (!arrived) this.lost++;
         state[i] = 2;
         this.landed++;
         pos[i3 + 1] = -50; // caché sous l'eau
       }
     }
+  }
+
+  // Excursion : le vol reçoit un cap commun vers une colline, la dépasse, puis rentre au lac.
+  // Le même cap pour tous : un rappel propre à chaque oiseau couperait le vol en deux.
+  startTour() {
+    if (this.roost || this.excursion || !this.p.tourPeriod) return;
+    // la première vers la colline la plus proche du vol, puis de proche en proche autour du lac
+    if (!this.tours) {
+      const [x, , z] = this.centroid();
+      const here = Math.atan2(z, x);
+      const gap = ([a]) => Math.abs(Math.atan2(Math.sin(a - here), Math.cos(a - here)));
+      this.tourHill = HILLS.indexOf(HILLS.reduce((best, hill) => (gap(hill) < gap(best) ? hill : best)));
+    } else {
+      this.tourHill = (this.tourHill + 2) % HILLS.length;
+    }
+    this.tours++;
+    const [angle, radius] = HILLS[this.tourHill];
+    const reach = radius + this.p.tourBeyond; // viser au-delà de la crête pour la franchir
+    this.excursion = { start: this.time, back: false, x: Math.cos(angle) * reach, z: Math.sin(angle) * reach };
+    this.nextTour = this.time + this.p.tourPeriod;
+  }
+
+  // cap de l'excursion en cours, depuis le centre du vol ; null sinon
+  steerTour(cx, cz) {
+    if (this.time >= this.nextTour && !this.falcon.active) this.startTour();
+    const trip = this.excursion;
+    if (!trip) return null;
+    const age = this.time - trip.start;
+    if (!trip.back && (Math.hypot(trip.x - cx, trip.z - cz) < 60 || age > this.p.tourDuration * 0.55)) trip.back = true;
+    const dx = (trip.back ? this.roostX : trip.x) - cx;
+    const dz = (trip.back ? this.roostZ : trip.z) - cz;
+    const d = Math.hypot(dx, dz) || 1;
+    if (this.roost || (trip.back && (d < 60 || age > this.p.tourDuration))) {
+      this.excursion = null;
+      return null;
+    }
+    // le cap demandé ne s'écarte que peu de la route actuelle : le vol tourne d'un seul bloc
+    const heading = Math.atan2(this.meanVz, this.meanVx);
+    const want = Math.atan2(dz, dx);
+    let turn = Math.atan2(Math.sin(want - heading), Math.cos(want - heading));
+    if (Math.abs(turn) > 2.4) turn = Math.abs(turn); // demi-tour : tout le monde du même côté
+    const course = heading + Math.max(-0.7, Math.min(0.7, turn));
+    return [Math.cos(course), Math.sin(course)];
   }
 
   meanVelocity() {
@@ -344,6 +393,8 @@ export class Flock {
     f.pos = [c[0] + Math.cos(a) * 40, c[1] + this.p.falconHeight + 5, c[2] + Math.sin(a) * 40];
     f.vel = [-Math.cos(a) * 20, 0, -Math.sin(a) * 20];
     f.t = this.p.huntTime;
+    // le vol a besoin de se reformer autour du dortoir avant la prochaine excursion
+    this.nextTour = Math.max(this.nextTour, this.time + this.p.huntTime + 90);
     f.active = true;
     f.passes = 0;
     f.bank = 0;
@@ -405,7 +456,7 @@ export class Flock {
       const near = Math.max(0, Math.min(speed * dt, ahead));
       const miss = Math.hypot(...to.map((v, k) => v - u[k] * near));
       if (miss < 3) f.passes++;
-      if (miss < 3 || (ahead < 0 && f.phaseTime > 0.5) || f.pos[1] < 14 || f.phaseTime > 6) {
+      if (miss < 3 || (ahead < 0 && f.phaseTime > 0.5) || f.pos[1] < groundAt(f.pos[0], f.pos[2]) + 14 || f.phaseTime > 6) {
         this.setPhase('ressource');
       }
     } else {
@@ -431,7 +482,7 @@ export class Flock {
       f.vel[k] = dir[k] * speed;
       f.pos[k] += f.vel[k] * dt;
     }
-    f.pos[1] = Math.max(8, f.pos[1]);
+    f.pos[1] = Math.max(groundAt(f.pos[0], f.pos[2]) + 8, f.pos[1]);
 
     // pour le dessin : inclinaison dans le virage, ailes
     const yawRate = Math.atan2(u[2] * dir[0] - u[0] * dir[2], u[0] * dir[0] + u[2] * dir[2]) / dt;
@@ -557,6 +608,7 @@ export class Flock {
     cx /= count; cy /= count; cz /= count;
     this.meanVx = mvx / count;
     this.meanVz = mvz / count;
+    const course = this.steerTour(cx, cz);
 
     if (p.spectacle) {
       this.shapeT += dt;
@@ -617,7 +669,13 @@ export class Flock {
       // dortoir mobile : hors du rayon, force latérale qui fait virer vers le centre
       const dx = x - this.roostX, dz = z - this.roostZ;
       const hr = Math.hypot(dx, dz);
-      if (hr > p.roostRadius) {
+      if (course) {
+        const side = course[1] * fwx - course[0] * fwz; // >0 : le cap est à droite
+        const ahead = course[0] * fwx + course[1] * fwz;
+        const turn = p.tourForce * (ahead > 0 ? side : Math.sign(side) || 1) * 1.4;
+        fx += turn * -fwz;
+        fz += turn * fwx;
+      } else if (hr > p.roostRadius) {
         const w = Math.min(p.roostH * (hr - p.roostRadius), 0.3);
         const inward = -(dx * -fwz + dz * fwx) / hr; // >0 : le centre est à droite
         const away = (dx * fwx + dz * fwz) / hr; // 1 : on s'éloigne
@@ -625,7 +683,14 @@ export class Flock {
         fx += turn * -fwz;
         fz += turn * fwx;
       }
-      fy -= p.roostV * Math.max(-1, Math.min(1, (y - p.roostHeight) / 25));
+      // relief : on regarde le sol sous soi et devant, et on monte avant d'arriver sur la pente
+      let ground = 0;
+      if (x * x + z * z > 80 * 80) {
+        ground = Math.max(groundAt(x, z), groundAt(x + vx * 2, z + vz * 2), groundAt(x + vx * 4, z + vz * 4));
+      }
+      const height = Math.max(p.roostHeight, ground + 30);
+      fy -= p.roostV * Math.max(-1, Math.min(1, (y - height) / 25));
+      if (ground > 2 && y - ground < 22) fy += 0.6 * Math.min(1.3, 1 - (y - ground) / 22);
       fy -= vy * p.mass * 1.35; // vol quasi horizontal
 
       // enveloppe douce, plus lâche pour laisser rubans et scissions
@@ -728,6 +793,13 @@ export class Flock {
       pos[i3] = x + vel[i3] * dt;
       pos[i3 + 1] = y + vel[i3 + 1] * dt;
       pos[i3 + 2] = z + vel[i3 + 2] * dt;
+      if (ground > 2) {
+        const floor = groundAt(pos[i3], pos[i3 + 2]) + 3;
+        if (pos[i3 + 1] < floor) {
+          pos[i3 + 1] = floor;
+          vel[i3 + 1] = Math.max(0, vel[i3 + 1]);
+        }
+      }
 
       // Affichage seulement : l'inertie fait déjà tourner la vitesse, l'ajouter au roulis
       // physique ferait tourner l'oiseau deux fois.

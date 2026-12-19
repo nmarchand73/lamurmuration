@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { shoreRadius } from './shore.js';
+import { noise2, terrainHeight } from './terrain.js';
+import { createVegetation, forestAt } from './vegetation.js';
 
 export const SUN_DIR = new THREE.Vector3(-0.72, 0.085, -0.42).normalize();
 export const FOG_COLOR = new THREE.Color(0.36, 0.17, 0.16);
@@ -204,7 +206,10 @@ const terrainVertex = /* glsl */ `
   varying vec3 vNormal;
   varying vec2 vUv;
   varying float vFogDepth;
+  varying float vForest;
+  attribute float forest;
   void main() {
+    vForest = forest;
     vec4 world = modelMatrix * vec4(position, 1.0);
     vWorld = world.xyz;
     vNormal = normalize(mat3(modelMatrix) * normal);
@@ -227,6 +232,7 @@ const terrainFragment = /* glsl */ `
   varying vec3 vNormal;
   varying vec2 vUv;
   varying float vFogDepth;
+  varying float vForest;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) {
@@ -239,13 +245,28 @@ const terrainFragment = /* glsl */ `
 
   void main() {
     float dist = length(vWorld.xz);
-    float n = noise(vWorld.xz * 0.018) * 0.55 + noise(vWorld.xz * 0.07) * 0.45;
-    float grassMix = smoothstep(178.0, 230.0, dist + n * 18.0);
-    vec2 uvMud = vWorld.xz * 0.045;
-    vec2 uvGrass = vWorld.xz * 0.038;
-    vec3 mud = texture2D(uMud, uvMud).rgb;
+    vec2 p = vWorld.xz;
+    float n = noise(p * 0.018) * 0.55 + noise(p * 0.07) * 0.45;
+    float grassMix = smoothstep(172.0, 205.0, dist + n * 18.0);
+    vec2 uvMud = p * 0.045;
+    vec2 uvGrass = p * 0.038;
+    vec3 mud = texture2D(uMud, uvMud).rgb * vec3(0.72, 0.62, 0.52);
     vec3 grass = texture2D(uGrass, uvGrass).rgb;
-    vec3 albedo = mix(mud * vec3(0.72, 0.62, 0.52), grass * vec3(0.78, 0.7, 0.52), grassMix);
+
+    // prairies, chaumes et landes en grandes taches
+    float patches = noise(p * 0.009 + 3.1);
+    float fine = noise(p * 0.05 + 9.0);
+    vec3 meadow = grass * vec3(0.5, 0.72, 0.36);
+    vec3 straw = grass * vec3(1.05, 0.86, 0.5);
+    vec3 heath = grass * vec3(0.62, 0.46, 0.4);
+    vec3 land = mix(meadow, straw, smoothstep(0.42, 0.62, patches + fine * 0.18));
+    land = mix(land, heath, smoothstep(0.62, 0.78, noise(p * 0.014 + 17.0) + vWorld.y * 0.002));
+    // sol sombre sous les bois, roche sur les pentes raides et les sommets
+    land = mix(land, grass * vec3(0.3, 0.38, 0.24), vForest * 0.85);
+    float slope = 1.0 - normalize(vNormal).y;
+    float rock = smoothstep(0.14, 0.32, slope + fine * 0.08) + smoothstep(90.0, 150.0, vWorld.y + n * 20.0) * 0.8;
+    land = mix(land, mud * vec3(1.15, 1.12, 1.15), clamp(rock, 0.0, 1.0));
+    vec3 albedo = mix(mud, land, grassMix);
 
     vec3 nMud = texture2D(uMudNor, uvMud).xyz * 2.0 - 1.0;
     vec3 nGrass = texture2D(uGrassNor, uvGrass).xyz * 2.0 - 1.0;
@@ -351,80 +372,6 @@ const cardFragment = /* glsl */ `
   }
 `;
 
-const treeVertex = /* glsl */ `
-  varying vec3 vWorld;
-  varying vec3 vNormal;
-  varying vec3 vColor;
-  varying float vFogDepth;
-  void main() {
-    vColor = color;
-    #ifdef USE_INSTANCING
-      vec4 world = instanceMatrix * vec4(position, 1.0);
-      vNormal = normalize(mat3(instanceMatrix) * normal);
-    #else
-      vec4 world = modelMatrix * vec4(position, 1.0);
-      vNormal = normalize(mat3(modelMatrix) * normal);
-    #endif
-    vWorld = world.xyz;
-    vec4 mvPosition = viewMatrix * world;
-    vFogDepth = -mvPosition.z;
-    gl_Position = projectionMatrix * mvPosition;
-  }
-`;
-
-const treeFragment = /* glsl */ `
-  uniform vec3 uSunDir;
-  uniform vec3 uFogColor;
-  uniform float uFogDensity;
-  varying vec3 vWorld;
-  varying vec3 vNormal;
-  varying vec3 vColor;
-  varying float vFogDepth;
-
-  void main() {
-    vec3 n = normalize(vNormal);
-    float ndl = max(dot(n, uSunDir), 0.0);
-    float rim = pow(1.0 - max(dot(n, normalize(cameraPosition - vWorld)), 0.0), 2.0);
-    vec3 col = vColor * (0.12 + 0.55 * ndl);
-    col += vec3(0.42, 0.2, 0.1) * rim * 0.18;
-    float fog = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
-    col = mix(col, uFogColor, fog);
-    gl_FragColor = vec4(col, 1.0);
-  }
-`;
-
-function hash2(x, z) {
-  const n = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
-  return n - Math.floor(n);
-}
-
-function noise2(x, z) {
-  const ix = Math.floor(x);
-  const iz = Math.floor(z);
-  const fx = x - ix;
-  const fz = z - iz;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uz = fz * fz * (3 - 2 * fz);
-  const a = hash2(ix, iz);
-  const b = hash2(ix + 1, iz);
-  const c = hash2(ix, iz + 1);
-  const d = hash2(ix + 1, iz + 1);
-  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, ux), THREE.MathUtils.lerp(c, d, ux), uz);
-}
-
-function terrainHeight(x, z) {
-  const dist = Math.hypot(x, z);
-  const a = Math.atan2(z, x);
-  const shore = shoreRadius(a);
-  const inland = Math.max(0, dist - shore);
-  const rise = Math.min(1, inland / 90);
-  const rolling = noise2(x * 0.012, z * 0.012) * 3.4 + noise2(x * 0.035, z * 0.035) * 1.1;
-  const hills = Math.max(0, dist - 380) * 0.046
-    + Math.sin(a * 2.0 + 0.4) * 16
-    + Math.sin(a * 5.0) * 8;
-  return 0.07 + rise * (0.7 + rolling) + Math.max(0, hills) * Math.min(1, inland / 220);
-}
-
 function scatter(mesh, count, rand, place) {
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -447,21 +394,23 @@ function makeRng() {
 }
 
 function createTerrain() {
-  const rings = 56;
-  const segs = 160;
+  const rings = 150;
+  const segs = 320;
   const positions = [];
   const uvs = [];
   const indices = [];
+  const forest = [];
   for (let r = 0; r <= rings; r++) {
     const t = r / rings;
     for (let s = 0; s <= segs; s++) {
       const a = (s / segs) * Math.PI * 2;
       const inner = shoreRadius(a) - 1.5;
-      const rad = inner + t * (1480 - inner);
+      const rad = inner + (0.45 * t + 0.55 * t * t) * (1480 - inner);
       const x = Math.cos(a) * rad;
       const z = Math.sin(a) * rad;
       positions.push(x, terrainHeight(x, z), z);
       uvs.push(s / segs, t);
+      forest.push(forestAt(x, z));
     }
   }
   for (let r = 0; r < rings; r++) {
@@ -475,6 +424,7 @@ function createTerrain() {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('forest', new THREE.Float32BufferAttribute(forest, 1));
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
@@ -505,11 +455,12 @@ function paintReedTexture() {
   const g = canvas.getContext('2d');
   g.clearRect(0, 0, 256, 512);
   const rand = makeRng();
-  for (let i = 0; i < 78; i++) {
+  for (let i = 0; i < 46; i++) {
     const x = 6 + rand() * 244;
     const lean = (rand() - 0.5) * 22;
-    const top = 8 + rand() * 58;
-    const w = 1.3 + rand() * 2.2;
+    const edge = Math.abs(x - 128) / 128;
+    const top = 10 + rand() * rand() * 260 + edge * edge * 170;
+    const w = 1.3 + rand() * 2.4;
     g.strokeStyle = `rgba(${70 + rand() * 40}, ${62 + rand() * 28}, ${32 + rand() * 18}, ${0.75 + rand() * 0.25})`;
     g.lineWidth = w;
     g.beginPath();
@@ -549,50 +500,6 @@ function paintGrassTexture() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
-}
-
-function createTreeGeometry() {
-  const trunk = new THREE.CylinderGeometry(0.18, 0.42, 7.6, 5);
-  trunk.translate(0, 3.8, 0);
-  const crownA = new THREE.IcosahedronGeometry(2.5, 1);
-  crownA.scale(1.05, 1.35, 0.95);
-  crownA.translate(0.15, 9.2, 0);
-  const crownB = new THREE.IcosahedronGeometry(2.05, 1);
-  crownB.scale(0.95, 1.25, 1.05);
-  crownB.translate(1.15, 11.4, -0.35);
-  const crownC = new THREE.IcosahedronGeometry(1.85, 1);
-  crownC.scale(1.1, 1.2, 0.9);
-  crownC.translate(-1.2, 10.9, 0.55);
-  const crownD = new THREE.IcosahedronGeometry(1.45, 1);
-  crownD.scale(0.9, 1.3, 0.85);
-  crownD.translate(0.1, 13.4, 0.1);
-  const geos = [
-    { geo: trunk, color: new THREE.Color(0.06, 0.04, 0.03) },
-    { geo: crownA, color: new THREE.Color(0.035, 0.04, 0.028) },
-    { geo: crownB, color: new THREE.Color(0.04, 0.038, 0.026) },
-    { geo: crownC, color: new THREE.Color(0.032, 0.036, 0.024) },
-    { geo: crownD, color: new THREE.Color(0.03, 0.034, 0.022) },
-  ];
-  const positions = [];
-  const normals = [];
-  const colors = [];
-  for (const part of geos) {
-    const g = part.geo.index ? part.geo.toNonIndexed() : part.geo;
-    const p = g.getAttribute('position');
-    const n = g.getAttribute('normal');
-    for (let i = 0; i < p.count; i++) {
-      positions.push(p.getX(i), p.getY(i), p.getZ(i));
-      normals.push(n.getX(i), n.getY(i), n.getZ(i));
-      colors.push(part.color.r, part.color.g, part.color.b);
-    }
-    if (g !== part.geo) g.dispose();
-    part.geo.dispose();
-  }
-  const merged = new THREE.BufferGeometry();
-  merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  merged.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  return merged;
 }
 
 function loadTexture(url, srgb) {
@@ -807,31 +714,32 @@ export async function createWorld(scene) {
     uTime: { value: 0 },
     uWind: { value: 0.22 },
     uMap: { value: reedMap },
-    uTint: { value: new THREE.Color(0.42, 0.32, 0.18) },
+    uTint: { value: new THREE.Color(0.66, 0.54, 0.3) },
     uSunDir: { value: SUN_DIR.clone() },
     uFogColor: { value: FOG_COLOR.clone() },
     uFogDensity: { value: FOG_DENSITY },
   };
   const reeds = new THREE.InstancedMesh(
-    createCardGeometry(2.6, 4.8),
+    createCardGeometry(3.2, 4.4),
     new THREE.ShaderMaterial({
       uniforms: reedUniforms,
       vertexShader: cardVertex,
       fragmentShader: cardFragment,
       side: THREE.DoubleSide,
     }),
-    2800,
+    2600,
   );
   const clumps = [];
-  for (let c = 0; c < 56; c++) {
-    const a = (c / 56) * Math.PI * 2 + rand() * 0.08;
-    clumps.push({ a, r: shoreRadius(a) - 5 - rand() * 14, spread: 9 + rand() * 12 });
+  for (let c = 0; c < 66; c++) {
+    const a = (c / 66) * Math.PI * 2 + rand() * 0.14;
+    clumps.push({ a, r: shoreRadius(a) - 5 - rand() * 14, spread: 5 + rand() * 12 });
   }
   scatter(reeds, reeds.count, rand, (i, p, s, q) => {
     const clump = clumps[i % clumps.length];
     const a = clump.a + (rand() - 0.5) * 0.16;
     const r = clump.r + (rand() - 0.5) * clump.spread;
-    const h = 0.78 + rand() * 0.55;
+    // hauteur propre à chaque touffe, plus un écart par pied
+    const h = (0.4 + 0.75 * ((i % clumps.length) * 0.618 % 1)) * (0.7 + rand() * 0.6);
     p.set(Math.cos(a) * r, 0.0, Math.sin(a) * r);
     s.set(0.85 + rand() * 0.7, h, 0.85 + rand() * 0.7);
     q.setFromEuler(new THREE.Euler(0, rand() * Math.PI, 0));
@@ -855,11 +763,11 @@ export async function createWorld(scene) {
       fragmentShader: cardFragment,
       side: THREE.DoubleSide,
     }),
-    900,
+    2600,
   );
   scatter(tufts, tufts.count, rand, (i, p, s, q) => {
     const a = rand() * Math.PI * 2;
-    const r = shoreRadius(a) + 4 + rand() * 70;
+    const r = shoreRadius(a) + 2 + rand() * rand() * 130;
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     p.set(x, terrainHeight(x, z), z);
@@ -869,33 +777,11 @@ export async function createWorld(scene) {
   });
   scene.add(tufts);
 
-  const treeUniforms = {
+  createVegetation(scene, {
     uSunDir: { value: SUN_DIR.clone() },
     uFogColor: { value: FOG_COLOR.clone() },
     uFogDensity: { value: FOG_DENSITY },
-  };
-  const trees = new THREE.InstancedMesh(
-    createTreeGeometry(),
-    new THREE.ShaderMaterial({
-      uniforms: treeUniforms,
-      vertexShader: treeVertex,
-      fragmentShader: treeFragment,
-      vertexColors: true,
-    }),
-    240,
-  );
-  scatter(trees, trees.count, rand, (i, p, s, q) => {
-    const a = rand() * Math.PI * 2;
-    const band = i < 150 ? 0 : 1;
-    const r = (band === 0 ? 300 : 500) + rand() * (band === 0 ? 140 : 240);
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-    const sc = (band === 0 ? 0.82 : 1.05) + rand() * 0.7;
-    p.set(x, terrainHeight(x, z), z);
-    s.set(sc * (0.85 + rand() * 0.3), sc, sc * (0.85 + rand() * 0.3));
-    q.setFromEuler(new THREE.Euler(0, rand() * Math.PI, 0));
   });
-  scene.add(trees);
 
   const hemi = new THREE.HemisphereLight(0x8a6a88, 0x1a1010, 0.35);
   scene.add(hemi);

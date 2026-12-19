@@ -59,4 +59,10 @@ export const PARAMS = {
   pointerRadius: 26, // m
   pointerStrength: 1.4, // N, écartement doux au passage du pointeur
   roostWander: 34, // m, dérive lente du dortoir
+  // survol des collines : réglages du projet, pas des observations
+  tourBeyond: 70, // m visés au-delà de la colline
+  tourForce: 0.12, // N, force qui fait virer vers ce point
+  tourDelay: 60, // s avant la première
+  tourPeriod: 180, // s entre deux départs
+  tourDuration: 120, // s au plus, aller et retour
 };
