@@ -110,7 +110,7 @@ const birdVertex = /* glsl */ `
     float scale = uScale * mix(1.05, 1.85, smoothstep(18.0, 90.0, dist));
     local *= scale;
     // la surface gagnée est exagérée, pour que la bande se lise de loin
-    local.xz *= 1.0 + iWave * 0.6;
+    local.xz *= 1.0 + iWave * 1.4;
 
     vec3 world = iPos + r2 * local.x + u2 * local.y + fwd * local.z;
     vec3 n = normalize(r2 * normal.x + u2 * normal.y + fwd * normal.z);
@@ -178,8 +178,9 @@ const birdFragment = /* glsl */ `
     lit += vec3(0.16, 0.13, 0.09) * dot_ * (1.0 - step(0.05, vWing)) * (1.0 - smoothstep(8.0, 30.0, vFogDepth));
     lit = mix(lit, vec3(0.045, 0.03, 0.018), vBeak); // bec sombre, comme en hiver
 
-    lit *= 1.0 - 0.75 * vWave;
-    float fog = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
+    lit *= 1.0 - 0.95 * vWave;
+    // la brume pâlit moins la bande, pour qu'elle tranche aussi de loin
+    float fog = (1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth)) * (1.0 - 0.8 * vWave);
     lit = mix(lit, uFogColor, fog);
     gl_FragColor = vec4(lit, 1.0);
   }

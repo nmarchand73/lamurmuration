@@ -39,9 +39,9 @@ export const PARAMS = {
   huntTime: 30, // s, durée d'une chasse
   // ondes sombres (Hemelrijk 2015 : un coup de roulis recopié de voisin en voisin)
   waveDelay: 0.1, // s avant d'imiter un voisin ; règle la vitesse de l'onde
-  waveDuration: 0.5, // s, roulis aller et retour ; règle l'épaisseur de la bande
+  waveDuration: 0.8, // s, roulis aller et retour ; règle l'épaisseur de la bande
   waveRefractory: 2.5, // s avant de pouvoir recommencer : l'onde ne revient pas en arrière
-  waveCalm: 5, // s en moyenne entre deux ondes sans faucon ; 0 les supprime
+  waveCalm: 8, // s en moyenne entre deux ondes sans faucon ; 0 les supprime
   alarmRadius: 12, // m
   spectacle: false, // formes chorégraphiées (ruban, vide, scission)
   waveSpeed: 0, // inertie de virage : 0 = désactivée
