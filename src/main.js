@@ -219,8 +219,8 @@ function chaseFalcon(dt) {
     chasing = false;
     return;
   }
-  chaseWanted.set(f.vel[0], 0, f.vel[2]).normalize().multiplyScalar(-16);
-  chaseWanted.y = 5;
+  chaseWanted.set(f.vel[0], 0, f.vel[2]).normalize().multiplyScalar(-24);
+  chaseWanted.y = 7.5;
   // seul le décalage est lissé : le faucon reste au centre de l'image
   chaseOffset.lerp(chaseWanted, chasing ? Math.min(1, dt * 3) : 1);
   controls.target.fromArray(f.pos);
