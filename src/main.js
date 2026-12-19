@@ -566,6 +566,12 @@ renderer.setAnimationLoop((now) => {
     wind: PARAMS.wind,
     paused: ui.pause,
     time: birdUniforms.uTime.value,
+    roosting: renderState.roost.landed / renderState.n || 0,
+    falcon: f.active ? {
+      speed: Math.hypot(...f.vel),
+      fold: f.fold || 0,
+      distance: camera.position.distanceTo(falconMesh.position),
+    } : null,
   });
 
   frames++;
@@ -604,6 +610,7 @@ window.murmuration = {
   measure: () => renderState.metrics,
   get ui() { return ui; },
   get music() { return sound.music; },
+  get effects() { return sound.effects; },
   get roost() { return { ...renderState.roost, dusk: gradePass.uniforms.uDusk.value }; },
   get camera() {
     return { x: camera.position.x, y: camera.position.y, z: camera.position.z };

@@ -1,3 +1,11 @@
 Musique : « Gymnopedie No 1 » (Erik Satie), interprétation de Kevin MacLeod (incompetech.com).
 Licence Creative Commons Attribution 4.0 : https://creativecommons.org/licenses/by/4.0/
 Source : https://incompetech.com/music/royalty-free/mp3-royaltyfree/Gymnopedie%20No%201.mp3
+
+Étourneaux (Sturnus vulgaris), fichiers non modifiés, licence CC BY-SA 4.0 :
+https://creativecommons.org/licenses/by-sa/4.0/
+- etourneaux-groupe.mp3 : XC483803, Marie-Lan Taÿ Pamart (Paris)
+  https://commons.wikimedia.org/wiki/File:Sturnus_vulgaris_-_Common_Starling_XC483803.mp3
+- etourneau-cri.mp3 : Ryan Hodnett (Muro, Espagne)
+  https://commons.wikimedia.org/wiki/File:European_Starling_(Sturnus_vulgaris)_Call_-_Muro,_Spain_2022-04-18.mp3
+Le sifflement du faucon en piqué est synthétisé (src/audio.js).

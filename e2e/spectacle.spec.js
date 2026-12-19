@@ -20,6 +20,10 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
   await expect.poll(async () => (await music()).playing).toBe(true);
 
   await page.getByRole('button', { name: 'Suivre le faucon' }).click();
+  // cris décodés, et un sifflement quand le faucon pique
+  const effects = () => page.evaluate(() => window.murmuration.effects);
+  await expect.poll(async () => (await effects()).calls).toBe(true);
+  await expect.poll(async () => (await effects()).whistle, { intervals: [100] }).toBeGreaterThan(0.2);
   await expect.poll(async () => page.evaluate(() => window.murmuration.flock.falcon.active)).toBe(true);
   await expect.poll(async () => page.evaluate(() => {
     const c = window.murmuration.camera, f = window.murmuration.flock.falcon.pos;

@@ -1,5 +1,5 @@
-// Musique (crédits dans public/audio) et paysage sonore procédural : vent, bruissement
-// d'ailes, appels lointains. Rien ne démarre avant un geste de l'utilisateur.
+// Musique et cris d'étourneaux enregistrés (crédits dans public/audio), vent, bruissement
+// d'ailes et sifflement du faucon synthétisés. Rien ne démarre avant un geste de l'utilisateur.
 const MUSIC_VOLUME = 0.55;
 
 function noiseBuffer(ctx, seconds = 2) {
@@ -20,7 +20,11 @@ export function createSoundscape() {
   let windGain = null;
   let wingGain = null;
   let enabled = true;
-  let nextChirp = 0;
+  let nextCall = 0;
+  let chatter = null; // jacassement en boucle
+  let call = null; // cri isolé
+  let whistle = null;
+  let whistleLevel = 0;
   let musicOn = true;
   const music = new Audio('/audio/gymnopedie.mp3');
   music.loop = true;
@@ -74,26 +78,61 @@ export function createSoundscape() {
     wingGain.connect(master);
     wingSrc.start();
 
+    whistle = createWhistle();
+    loadBirds().catch((error) => console.warn('cris indisponibles :', error.message));
     master.gain.linearRampToValueAtTime(enabled ? 0.55 : 0, ctx.currentTime + 1.2);
     applyMusic();
   }
 
-  function chirp() {
-    if (!ctx || !enabled) return;
-    const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
+  // enregistrements décodés, ramenés au même niveau sans modifier les fichiers
+  async function loadCall(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url} : ${response.status}`);
+    const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+    const data = buffer.getChannelData(0);
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 16) sum += data[i] ** 2;
+    const level = Math.min(8, 0.08 / (Math.sqrt(sum / (data.length / 16)) || 1));
+    return { buffer, level };
+  }
+
+  function play({ buffer, level }, { loop = false, gain = 1, rate = 1, offset = 0, duration }) {
+    const source = ctx.createBufferSource();
+    const volume = ctx.createGain();
+    source.buffer = buffer;
+    source.loop = loop;
+    source.playbackRate.value = rate;
+    volume.gain.value = gain * level;
+    source.connect(volume);
+    volume.connect(master);
+    source.start(0, offset, duration);
+    return volume;
+  }
+
+  async function loadBirds() {
+    const [group, single] = await Promise.all([
+      loadCall('/audio/etourneaux-groupe.mp3'),
+      loadCall('/audio/etourneau-cri.mp3'),
+    ]);
+    chatter = { gain: play(group, { loop: true, gain: 0 }).gain, level: group.level };
+    call = single;
+  }
+
+  // sifflement de l'air autour du faucon qui pique : un souffle filtré, d'autant plus aigu qu'il va vite
+  function createWhistle() {
+    const source = ctx.createBufferSource();
+    source.buffer = noiseBuffer(ctx, 2);
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 9;
     const gain = ctx.createGain();
-    osc.type = 'triangle';
-    const f = 1800 + Math.random() * 1400;
-    osc.frequency.setValueAtTime(f, t);
-    osc.frequency.exponentialRampToValueAtTime(f * (0.7 + Math.random() * 0.5), t + 0.12);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.035, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-    osc.connect(gain);
+    gain.gain.value = 0;
+    source.connect(filter);
+    filter.connect(gain);
     gain.connect(master);
-    osc.start(t);
-    osc.stop(t + 0.18);
+    source.start();
+    return { frequency: filter.frequency, gain: gain.gain };
   }
 
   return {
@@ -112,17 +151,37 @@ export function createSoundscape() {
       musicOn = value;
       applyMusic();
     },
-    update({ birds, wind, paused, time }) {
+    get effects() { return { calls: chatter !== null && call !== null, whistle: whistleLevel }; },
+    // roosting : part des oiseaux posés ; falcon : { speed, fold, distance } ou null
+    update({ birds, wind, paused, time, roosting = 0, falcon = null }) {
       if (!music.paused) music.volume = Math.min(MUSIC_VOLUME, music.volume + 0.002);
       if (!ctx || !windGain || !wingGain) return;
       const density = Math.min(1, birds / 16000);
       // le vent et les ailes restent en retrait sous la musique
       windGain.gain.value = (0.08 + wind * 0.16) * (musicOn ? 0.5 : 1);
       wingGain.gain.value = paused ? 0.008 : 0.02 + density * 0.05;
-      if (!paused && time > nextChirp) {
-        if (Math.random() < 0.55) chirp();
-        nextChirp = time + 1.8 + Math.random() * 3.4;
+      // le dortoir est bruyant : le jacassement monte à mesure que les oiseaux se posent
+      if (chatter) {
+        const loud = paused ? 0.05 : 0.14 + roosting * 0.9;
+        chatter.gain.setTargetAtTime(loud * chatter.level, ctx.currentTime, 0.5);
       }
+      if (call && enabled && !paused && roosting < 0.95 && time > nextCall) {
+        play(call, {
+          gain: 0.25 + Math.random() * 0.25,
+          rate: 0.92 + Math.random() * 0.16,
+          offset: Math.random() * (call.buffer.duration - 1.2),
+          duration: 1.2,
+        });
+        nextCall = time + 2.5 + Math.random() * 4;
+      }
+      whistleLevel = 0;
+      if (falcon && !paused) {
+        const fast = Math.min(1, Math.max(0, (falcon.speed - 18) / 18));
+        const near = 1 / (1 + (falcon.distance / 60) ** 2);
+        whistleLevel = fast * (0.3 + 0.7 * falcon.fold) * near * 1.6;
+        whistle.frequency.setTargetAtTime(600 + fast * 1900, ctx.currentTime, 0.08);
+      }
+      whistle.gain.setTargetAtTime(whistleLevel, ctx.currentTime, 0.12);
     },
   };
 }
