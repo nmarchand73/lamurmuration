@@ -300,10 +300,14 @@ export class Flock {
     }
     const sax = Math.cos(this.splitAxis), saz = Math.sin(this.splitAxis);
 
+    // au plus un tiers des oiseaux revoit ses voisins à chaque pas : un pas long ne coûte pas plus cher.
+    // Au-delà de 1/60 s de pas, le temps de réaction dépasse donc les 50 ms de l'article.
+    const reaction = Math.max(p.reactionTime, 3 * dt);
+
     for (let i = 0; i < n; i++) {
       this.clock[i] -= dt;
       if (this.clock[i] <= 0) {
-        this.clock[i] += p.reactionTime;
+        this.clock[i] += reaction;
         this.react(i);
       }
 
