@@ -87,6 +87,7 @@ const gradePass = new ShaderPass({
     tDiffuse: { value: null },
     uTime: { value: 0 },
     uVignette: { value: 0.42 },
+    uDusk: { value: 0 },
     uGrain: { value: reducedMotion ? 0.012 : 0.028 },
   },
   vertexShader: `
@@ -100,6 +101,7 @@ const gradePass = new ShaderPass({
     uniform sampler2D tDiffuse;
     uniform float uTime;
     uniform float uVignette;
+    uniform float uDusk;
     uniform float uGrain;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -108,7 +110,9 @@ const gradePass = new ShaderPass({
       vec2 uv = vUv - 0.5;
       float vig = smoothstep(0.95, 0.28, dot(uv, uv) * (1.0 + uVignette));
       float grain = (hash(vUv * vec2(1920.0, 1080.0) + uTime) - 0.5) * uGrain;
-      gl_FragColor = vec4(texel.rgb * vig + grain, texel.a);
+      // la nuit tombe à mesure que les oiseaux se posent
+      vec3 night = mix(vec3(1.0), vec3(0.32, 0.36, 0.58), uDusk);
+      gl_FragColor = vec4(texel.rgb * night * vig + grain, texel.a);
     }
   `,
 });
@@ -125,6 +129,7 @@ const renderState = {
   centroid: [0, PARAMS.roostHeight, 0],
   meanVelocity: [1, 0, 0],
   metrics: null,
+  roost: { on: false, flying: 0, landed: 0 },
 };
 
 let flock = null;
@@ -146,6 +151,7 @@ function applyState(state) {
   renderState.roll = state.roll;
   renderState.agit = state.agit;
   renderState.falcon = state.falcon;
+  renderState.roost = state.roost;
   renderState.centroid = state.centroid;
   renderState.meanVelocity = state.meanVelocity;
   if (state.metrics) renderState.metrics = state.metrics;
@@ -185,6 +191,10 @@ function rebuild() {
   renderState.roll = new Float32Array(ui.birds);
   renderState.agit = new Float32Array(ui.birds);
   renderState.n = ui.birds;
+  renderState.roost = { on: false, flying: ui.birds, landed: 0 };
+  // appelé avant la déclaration des boutons : on les retrouve par leur identifiant
+  document.getElementById('roost').textContent = 'Coucher';
+  document.getElementById('falcon').disabled = false;
   const geometry = birdGeometry.clone();
   const seeds = makeSeeds(ui.birds);
   attrs = bindFlockAttributes(geometry, renderState.pos, renderState.vel, renderState.roll, seeds, renderState.agit);
@@ -209,6 +219,7 @@ function rebuild() {
       agit: flock.agit,
       falcon: flock.falcon,
       centroid: flock.centroid(),
+      roost: { on: flock.roost !== null, flying: flock.flying, landed: flock.landed },
       meanVelocity: flock.meanVelocity(),
       metrics: null,
     });
@@ -289,6 +300,7 @@ const pauseBtn = document.getElementById('pause');
 const metricsBtn = document.getElementById('metrics');
 const spectacleBtn = document.getElementById('spectacle');
 const soundBtn = document.getElementById('sound');
+const roostBtn = document.getElementById('roost');
 const hud = document.getElementById('hud');
 const viewButtons = [...document.querySelectorAll('[data-view]')];
 
@@ -333,6 +345,16 @@ metricsBtn.addEventListener('click', () => {
 });
 spectacleBtn.addEventListener('click', () => setSpectacle(!ui.spectacle));
 const musicBtn = document.getElementById('music');
+roostBtn.addEventListener('click', () => {
+  if (renderState.roost.on || roostBtn.textContent !== 'Coucher') {
+    rebuild(); // nouvelle soirée : tout le vol repart, de jour
+    return;
+  }
+  roostBtn.textContent = 'Nouvelle soirée';
+  falconBtn.disabled = true;
+  if (worker) worker.postMessage({ type: 'roost' });
+  else flock.startRoost();
+});
 musicBtn.addEventListener('click', () => {
   const on = musicBtn.getAttribute('aria-pressed') !== 'true';
   sound.setMusic(on);
@@ -456,6 +478,7 @@ renderer.setAnimationLoop((now) => {
         agit: flock.agit,
         falcon: flock.falcon,
         centroid: flock.centroid(),
+        roost: { on: flock.roost !== null, flying: flock.flying, landed: flock.landed },
         meanVelocity: flock.meanVelocity(),
         metrics: measureDue ? measure(flock) : null,
       });
@@ -530,6 +553,8 @@ renderer.setAnimationLoop((now) => {
   }
 
   chaseFalcon(dt);
+  const dusk = renderState.roost.landed / renderState.n || 0;
+  gradePass.uniforms.uDusk.value += (dusk - gradePass.uniforms.uDusk.value) * Math.min(1, dt * 0.8);
   controls.update();
   keepOffShore();
   world.update(camera, birdUniforms.uTime.value);
@@ -579,6 +604,7 @@ window.murmuration = {
   measure: () => renderState.metrics,
   get ui() { return ui; },
   get music() { return sound.music; },
+  get roost() { return { ...renderState.roost, dusk: gradePass.uniforms.uDusk.value }; },
   get camera() {
     return { x: camera.position.x, y: camera.position.y, z: camera.position.z };
   },

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { shoreRadius } from './shore.js';
 
 export const SUN_DIR = new THREE.Vector3(-0.72, 0.085, -0.42).normalize();
 export const FOG_COLOR = new THREE.Color(0.36, 0.17, 0.16);
@@ -409,10 +410,6 @@ function noise2(x, z) {
   const c = hash2(ix, iz + 1);
   const d = hash2(ix + 1, iz + 1);
   return THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, ux), THREE.MathUtils.lerp(c, d, ux), uz);
-}
-
-function shoreRadius(a) {
-  return 168 + Math.sin(a * 3.0) * 16 + Math.sin(a * 7.0 + 1.2) * 9 + Math.sin(a * 13.0) * 4;
 }
 
 function terrainHeight(x, z) {

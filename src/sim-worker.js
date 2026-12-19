@@ -28,6 +28,7 @@ function postState(doMeasure) {
     centroid: flock.centroid(),
     meanVelocity: flock.meanVelocity(),
     shape: flock.shape,
+    roost: { on: flock.roost !== null, flying: flock.flying, landed: flock.landed },
     metrics: doMeasure ? measure(flock) : null,
   }, [pos.buffer, vel.buffer, roll.buffer, agit.buffer]);
 }
@@ -45,6 +46,12 @@ self.onmessage = (event) => {
     case 'attack':
       if (flock) {
         flock.attack();
+        postState(false);
+      }
+      break;
+    case 'roost':
+      if (flock) {
+        flock.startRoost();
         postState(false);
       }
       break;

@@ -1,5 +1,7 @@
-// Simulation CPU d'une murmuration. Aucun import : testable avec Node.
+// Simulation CPU d'une murmuration. Aucun import de three : testable avec Node.
 // Repère : y vers le haut, unités SI.
+import { shoreRadius } from './shore.js';
+
 const G = 9.81;
 const K = 16; // taille maximale d'une liste de voisins
 const ALARM_TIME = 0.9; // durée de la manœuvre de fuite (s)
@@ -38,6 +40,13 @@ export class Flock {
     this.agit = new Float32Array(n); // 0..1, ce que le dessin montre de l'onde
     this.nextWave = 3;
     this.waveCount = 0;
+    this.state = new Uint8Array(n); // 0 en vol, 1 plonge vers les roseaux, 2 posé
+    this.perch = new Float32Array(n * 3);
+    this.diveAge = new Float32Array(n);
+    this.roost = null; // coucher en cours : { angle, next, batches }
+    this.flying = n;
+    this.landed = 0;
+    this.lost = 0; // posés faute d'avoir atteint leur place à temps
     this.force = new Float32Array(n * 3); // force sociale, tenue entre deux réactions
     this.falcon = { active: false, pos: [0, 0, 0], vel: [0, 0, 0], t: 0 };
     this.pointer = { active: false, pos: [0, 0, 0] };
@@ -86,6 +95,7 @@ export class Flock {
     const { pos, head, next, cell } = this;
     head.fill(-1);
     for (let i = 0; i < this.n; i++) {
+      if (this.state[i] !== 0) continue; // le vol ignore ceux qui sont partis se coucher
       const h = this.hash(
         Math.floor(pos[i * 3] / cell),
         Math.floor(pos[i * 3 + 1] / cell),
@@ -202,14 +212,103 @@ export class Flock {
     force[i * 3 + 2] = fz + noise * (this.rand() * 2 - 1);
   }
 
+  // centre de ceux qui sont encore en l'air ; une fois tous posés, la roselière
   centroid() {
-    let x = 0, y = 0, z = 0;
+    let x = 0, y = 0, z = 0, count = 0;
     for (let i = 0; i < this.n; i++) {
+      if (this.state[i] === 2) continue;
       x += this.pos[i * 3];
       y += this.pos[i * 3 + 1];
       z += this.pos[i * 3 + 2];
+      count++;
     }
-    return [x / this.n, y / this.n, z / this.n];
+    if (count) return [x / count, y / count, z / count];
+    const a = this.roost.angle, r = shoreRadius(a) - 12;
+    return [Math.cos(a) * r, 20, Math.sin(a) * r]; // un peu haut : le ciel reste dans le cadre
+  }
+
+  // Le soir venu, le vol se vide par paquets vers un coin de la roselière, côté le plus proche.
+  startRoost() {
+    if (this.roost) return;
+    const [x, , z] = this.centroid();
+    this.roost = { angle: Math.hypot(x, z) > 5 ? Math.atan2(z, x) : -Math.PI / 2, next: 0, batches: 0 };
+    this.falcon.active = false;
+  }
+
+  sendBatch() {
+    const { n, pos, state, perch, roost } = this;
+    // suites à pas irrationnels : le coucher ne consomme pas le hasard du vol
+    const u = (k, step = 0.6180339887) => (k * step) % 1;
+    const flyers = [];
+    for (let i = 0; i < n; i++) if (state[i] === 0) flyers.push(i);
+    if (!flyers.length) return;
+    // le paquet part du côté de la roselière : l'oiseau le plus proche parmi quelques-uns, et ses voisins
+    const r = shoreRadius(roost.angle) - 12;
+    const sx = Math.cos(roost.angle) * r, sz = Math.sin(roost.angle) * r;
+    let seed = flyers[0], best = Infinity;
+    for (let k = 0; k < 8; k++) {
+      const i = flyers[Math.floor(u(roost.batches * 8 + k + 1) * flyers.length)];
+      const d = (pos[i * 3] - sx) ** 2 + (pos[i * 3 + 2] - sz) ** 2;
+      if (d < best) { best = d; seed = i; }
+    }
+    const size = Math.min(flyers.length, Math.ceil(n * this.p.roostShare));
+    const far = Float32Array.from(flyers, (i) => Math.hypot(
+      pos[i * 3] - pos[seed * 3], pos[i * 3 + 1] - pos[seed * 3 + 1], pos[i * 3 + 2] - pos[seed * 3 + 2]));
+    const limit = Float32Array.from(far).sort()[size - 1];
+    let taken = 0;
+    for (let k = 0; k < flyers.length && taken < size; k++) {
+      if (far[k] > limit) continue;
+      const i = flyers[k];
+      const a = roost.angle + (u(i + 1) - 0.5) * 0.2;
+      const radius = shoreRadius(a) - 5 - u(i + 1, 0.7548776662) * 14;
+      perch[i * 3] = Math.cos(a) * radius;
+      perch[i * 3 + 1] = 0.6 + u(i + 1, 0.5698402909) * 2.4;
+      perch[i * 3 + 2] = Math.sin(a) * radius;
+      state[i] = 1;
+      this.diveAge[i] = 0;
+      this.nbCount[i] = 0;
+      this.spin[i] = 0;
+      this.alarm[i] = 0;
+      this.flying--;
+      taken++;
+    }
+    roost.batches++;
+  }
+
+  // entonnoir : on vise au-dessus de sa place tant qu'on en est loin, puis on se laisse tomber
+  stepRoost(dt) {
+    const { n, pos, vel, state, perch, roost, p } = this;
+    if (!roost) return;
+    roost.next -= dt;
+    if (roost.next <= 0 && this.flying > 0) {
+      this.sendBatch();
+      roost.next = p.roostInterval;
+    }
+    const ease = Math.min(1, dt * 2.5);
+    for (let i = 0; i < n; i++) {
+      if (state[i] !== 1) continue;
+      const i3 = i * 3;
+      const dx = perch[i3] - pos[i3], dy = perch[i3 + 1] - pos[i3 + 1], dz = perch[i3 + 2] - pos[i3 + 2];
+      const flat = Math.hypot(dx, dz);
+      const aim = dy + Math.min(28, Math.max(0, flat - 6) * 0.5);
+      const d = Math.hypot(dx, aim, dz) || 1e-3;
+      const speed = Math.max(4, Math.min(p.roostSpeed, Math.hypot(flat, dy) * 0.7));
+      vel[i3] += ((dx / d) * speed - vel[i3]) * ease;
+      vel[i3 + 1] += ((aim / d) * speed - vel[i3 + 1]) * ease;
+      vel[i3 + 2] += ((dz / d) * speed - vel[i3 + 2]) * ease;
+      pos[i3] += vel[i3] * dt;
+      pos[i3 + 1] = Math.max(0.3, pos[i3 + 1] + vel[i3 + 1] * dt);
+      pos[i3 + 2] += vel[i3 + 2] * dt;
+      this.bank[i] *= 1 - ease;
+      this.diveAge[i] += dt;
+      const arrived = Math.hypot(dx, dy, dz) < 2.5;
+      if (arrived || this.diveAge[i] > 30) {
+        if (!arrived) this.lost++;
+        state[i] = 2;
+        this.landed++;
+        pos[i3 + 1] = -50; // caché sous l'eau
+      }
+    }
   }
 
   meanVelocity() {
@@ -237,6 +336,7 @@ export class Flock {
   // Chasse : le faucon pique sur un oiseau du bord, le dépasse, remonte puis recommence.
   // Stratégie choisie pour ce projet, sans observations à l'appui. Aucun oiseau n'est capturé.
   attack() {
+    if (this.roost) return; // à la tombée du soir, plus de chasse
     const c = this.centroid();
     const f = this.falcon;
     const a = this.rand() * Math.PI * 2;
@@ -404,7 +504,7 @@ export class Flock {
           const i = Math.floor(u(this.waveCount * 41 + k) * n);
           if (this.border[i] > this.border[pick]) pick = i;
         }
-        this.startWave(pick);
+        if (this.state[pick] === 0) this.startWave(pick);
         this.nextWave = p.waveCalm * (0.6 + 0.8 * u(this.waveCount));
       }
     }
@@ -412,7 +512,7 @@ export class Flock {
     // on désigne d'abord, on démarre ensuite : une onde n'avance que d'un voisin par pas
     const starting = [];
     for (let i = 0; i < n; i++) {
-      if (waveAge[i] <= p.waveRefractory) continue;
+      if (waveAge[i] <= p.waveRefractory || this.state[i] !== 0) continue;
       for (let m = 0; m < this.nbCount[i]; m++) {
         const age = waveAge[nb[i * K + m]];
         if (age >= p.waveDelay && age < p.waveDuration) { starting.push(i); break; }
@@ -431,6 +531,7 @@ export class Flock {
     this.time += dt;
     this.stepFalcon(dt);
     this.stepWaves(dt);
+    this.stepRoost(dt);
     this.buildGrid();
     const maxRoll = (p.maxRoll * Math.PI) / 180;
     const wander = p.roostWander || 0;
@@ -443,16 +544,19 @@ export class Flock {
     const pointer = this.pointer;
 
     let cx = 0, cy = 0, cz = 0, mvx = 0, mvz = 0;
+    const state = this.state;
     for (let i = 0; i < n; i++) {
+      if (state[i] !== 0) continue;
       cx += pos[i * 3];
       cy += pos[i * 3 + 1];
       cz += pos[i * 3 + 2];
       mvx += vel[i * 3];
       mvz += vel[i * 3 + 2];
     }
-    cx /= n; cy /= n; cz /= n;
-    this.meanVx = mvx / n;
-    this.meanVz = mvz / n;
+    const count = this.flying || 1;
+    cx /= count; cy /= count; cz /= count;
+    this.meanVx = mvx / count;
+    this.meanVz = mvz / count;
 
     if (p.spectacle) {
       this.shapeT += dt;
@@ -485,6 +589,7 @@ export class Flock {
     const reaction = Math.max(p.reactionTime, 3 * dt);
 
     for (let i = 0; i < n; i++) {
+      if (state[i] !== 0) continue;
       this.clock[i] -= dt;
       if (this.clock[i] <= 0) {
         this.clock[i] += reaction;

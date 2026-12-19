@@ -50,6 +50,7 @@ export function measure(flock) {
   const cov = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
   let speed = 0, px = 0, py = 0, pz = 0, nnd = 0, nndN = 0;
   for (let i = 0; i < n; i++) {
+    if (flock.state[i] !== 0) continue;
     const d = [pos[i * 3] - c[0], pos[i * 3 + 1] - c[1], pos[i * 3 + 2] - c[2]];
     for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) cov[a][b] += (d[a] * d[b]) / n;
     const s = Math.hypot(vel[i * 3], vel[i * 3 + 1], vel[i * 3 + 2]);

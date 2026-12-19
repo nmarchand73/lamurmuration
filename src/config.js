@@ -37,6 +37,10 @@ export const PARAMS = {
   falconAccel: 60, // m/s², limite de virage du faucon
   falconHeight: 65, // m au-dessus de la cible avant de piquer
   huntTime: 30, // s, durée d'une chasse
+  // coucher du soir : réglages du projet, pas des mesures
+  roostInterval: 0.8, // s entre deux paquets qui plongent
+  roostShare: 0.02, // part du vol dans chaque paquet
+  roostSpeed: 15, // m/s en approche
   // ondes sombres (Hemelrijk 2015 : un coup de roulis recopié de voisin en voisin)
   waveDelay: 0.1, // s avant d'imiter un voisin ; règle la vitesse de l'onde
   waveDuration: 0.8, // s, roulis aller et retour ; règle l'épaisseur de la bande
