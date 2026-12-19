@@ -162,12 +162,12 @@ export function createSoundscape() {
       wingGain.gain.value = paused ? 0.008 : 0.02 + density * 0.05;
       // le dortoir est bruyant : le jacassement monte à mesure que les oiseaux se posent
       if (chatter) {
-        const loud = paused ? 0.05 : 0.14 + roosting * 0.9;
+        const loud = paused ? 0.02 : 0.05 + roosting * 0.35;
         chatter.gain.setTargetAtTime(loud * chatter.level, ctx.currentTime, 0.5);
       }
       if (call && enabled && !paused && roosting < 0.95 && time > nextCall) {
         play(call, {
-          gain: 0.25 + Math.random() * 0.25,
+          gain: 0.09 + Math.random() * 0.09,
           rate: 0.92 + Math.random() * 0.16,
           offset: Math.random() * (call.buffer.duration - 1.2),
           duration: 1.2,
