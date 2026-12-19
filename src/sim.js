@@ -34,6 +34,10 @@ export class Flock {
     this.clock = new Float32Array(n);
     this.spin = new Float32Array(n); // inertie de virage : taux de virage propre (rad/s)
     this.spinGain = new Float32Array(n);
+    this.waveAge = new Float32Array(n).fill(99); // s depuis le début du coup de roulis
+    this.agit = new Float32Array(n); // 0..1, ce que le dessin montre de l'onde
+    this.nextWave = 3;
+    this.waveCount = 0;
     this.force = new Float32Array(n * 3); // force sociale, tenue entre deux réactions
     this.falcon = { active: false, pos: [0, 0, 0], vel: [0, 0, 0], t: 0 };
     this.pointer = { active: false, pos: [0, 0, 0] };
@@ -370,12 +374,63 @@ export class Flock {
     }
   }
 
+  startWave(i) {
+    this.waveAge[i] = 0;
+    this.waveCount++;
+  }
+
+  // Onde d'agitation : elle ne change que l'attitude des oiseaux, pas leur trajectoire.
+  // Elle naît près du faucon, ou de temps en temps au bord du vol.
+  stepWaves(dt) {
+    const { n, p, waveAge, agit, nb, falcon } = this;
+    for (let i = 0; i < n; i++) waveAge[i] = Math.min(99, waveAge[i] + dt);
+
+    this.nextWave -= dt;
+    if (this.nextWave <= 0) {
+      if (falcon.active) {
+        let near = -1, best = p.alarmRadius ** 2;
+        for (let i = 0; i < n; i++) {
+          const d = (this.pos[i * 3] - falcon.pos[0]) ** 2 + (this.pos[i * 3 + 1] - falcon.pos[1]) ** 2
+            + (this.pos[i * 3 + 2] - falcon.pos[2]) ** 2;
+          if (d < best) { best = d; near = i; }
+        }
+        if (near >= 0) this.startWave(near);
+        this.nextWave = near >= 0 ? 1.2 : 0.2;
+      } else if (p.waveCalm > 0) {
+        // tirage à part (suite du nombre d'or) : les ondes ne perturbent pas le hasard du vol
+        const u = (k) => (k * 0.6180339887) % 1;
+        let pick = 0;
+        for (let k = 1; k <= 40; k++) {
+          const i = Math.floor(u(this.waveCount * 41 + k) * n);
+          if (this.border[i] > this.border[pick]) pick = i;
+        }
+        this.startWave(pick);
+        this.nextWave = p.waveCalm * (0.6 + 0.8 * u(this.waveCount));
+      }
+    }
+
+    // on désigne d'abord, on démarre ensuite : une onde n'avance que d'un voisin par pas
+    const starting = [];
+    for (let i = 0; i < n; i++) {
+      if (waveAge[i] <= p.waveRefractory) continue;
+      for (let m = 0; m < this.nbCount[i]; m++) {
+        const age = waveAge[nb[i * K + m]];
+        if (age >= p.waveDelay && age < p.waveDuration) { starting.push(i); break; }
+      }
+    }
+    for (const i of starting) waveAge[i] = 0;
+    for (let i = 0; i < n; i++) {
+      agit[i] = waveAge[i] < p.waveDuration ? Math.sin((Math.PI * waveAge[i]) / p.waveDuration) : 0;
+    }
+  }
+
   step(dt) {
     if (this.p.waveSpeed > 0) this.turnInertia(dt);
     else this.spin.fill(0);
     const { n, pos, vel, p, force, falcon } = this;
     this.time += dt;
     this.stepFalcon(dt);
+    this.stepWaves(dt);
     this.buildGrid();
     const maxRoll = (p.maxRoll * Math.PI) / 180;
     const wander = p.roostWander || 0;

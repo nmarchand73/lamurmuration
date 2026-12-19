@@ -61,6 +61,7 @@ const birdVertex = /* glsl */ `
   attribute vec3 iVel;
   attribute float iRoll;
   attribute float iSeed;
+  attribute float iWave;
   attribute float wing;
 
   uniform float uTime;
@@ -74,6 +75,7 @@ const birdVertex = /* glsl */ `
   varying float vFogDepth;
   varying float vFlash;
   varying float vBeak;
+  varying float vWave;
   varying vec3 vLocal;
 
   void main() {
@@ -83,8 +85,10 @@ const birdVertex = /* glsl */ `
     if (length(right) < 1e-4) right = vec3(1.0, 0.0, 0.0);
     vec3 up = normalize(cross(fwd, right));
 
-    float c = cos(iRoll);
-    float s = sin(iRoll);
+    // onde : coup de roulis qui montre un instant le plat des ailes
+    float roll = iRoll + iWave * 1.25;
+    float c = cos(roll);
+    float s = sin(roll);
     vec3 r2 = right * c + up * s;
     vec3 u2 = up * c - right * s;
 
@@ -105,6 +109,8 @@ const birdVertex = /* glsl */ `
     float dist = length(cameraPosition - iPos);
     float scale = uScale * mix(1.05, 1.85, smoothstep(18.0, 90.0, dist));
     local *= scale;
+    // la surface gagnée est exagérée, pour que la bande se lise de loin
+    local.xz *= 1.0 + iWave * 0.6;
 
     vec3 world = iPos + r2 * local.x + u2 * local.y + fwd * local.z;
     vec3 n = normalize(r2 * normal.x + u2 * normal.y + fwd * normal.z);
@@ -116,6 +122,7 @@ const birdVertex = /* glsl */ `
     vLocal = position;
     vSeed = iSeed;
     vFlash = abs(iRoll);
+    vWave = iWave;
     vec4 mvPosition = viewMatrix * vec4(world, 1.0);
     vFogDepth = -mvPosition.z;
     gl_Position = projectionMatrix * mvPosition;
@@ -138,6 +145,7 @@ const birdFragment = /* glsl */ `
   varying float vFogDepth;
   varying float vFlash;
   varying float vBeak;
+  varying float vWave;
   varying vec3 vLocal;
 
   void main() {
@@ -170,6 +178,7 @@ const birdFragment = /* glsl */ `
     lit += vec3(0.16, 0.13, 0.09) * dot_ * (1.0 - step(0.05, vWing)) * (1.0 - smoothstep(8.0, 30.0, vFogDepth));
     lit = mix(lit, vec3(0.045, 0.03, 0.018), vBeak); // bec sombre, comme en hiver
 
+    lit *= 1.0 - 0.75 * vWave;
     float fog = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
     lit = mix(lit, uFogColor, fog);
     gl_FragColor = vec4(lit, 1.0);
@@ -186,7 +195,7 @@ export function createBirdMaterial(uniforms) {
   });
 }
 
-export function bindFlockAttributes(geometry, pos, vel, roll, seeds) {
+export function bindFlockAttributes(geometry, pos, vel, roll, seeds, wave) {
   const iPos = new THREE.InstancedBufferAttribute(pos, 3);
   const iVel = new THREE.InstancedBufferAttribute(vel, 3);
   const iRoll = new THREE.InstancedBufferAttribute(roll, 1);
@@ -194,11 +203,14 @@ export function bindFlockAttributes(geometry, pos, vel, roll, seeds) {
   iPos.setUsage(THREE.DynamicDrawUsage);
   iVel.setUsage(THREE.DynamicDrawUsage);
   iRoll.setUsage(THREE.DynamicDrawUsage);
+  const iWave = new THREE.InstancedBufferAttribute(wave, 1);
+  iWave.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('iWave', iWave);
   geometry.setAttribute('iPos', iPos);
   geometry.setAttribute('iVel', iVel);
   geometry.setAttribute('iRoll', iRoll);
   geometry.setAttribute('iSeed', iSeed);
-  return { iPos, iVel, iRoll };
+  return { iPos, iVel, iRoll, iWave };
 }
 
 export function makeSeeds(n) {

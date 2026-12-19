@@ -120,6 +120,7 @@ const renderState = {
   pos: new Float32Array(0),
   vel: new Float32Array(0),
   roll: new Float32Array(0),
+  agit: new Float32Array(0),
   falcon: { active: false, pos: [0, 0, 0], vel: [0, 0, 0], t: 0 },
   centroid: [0, PARAMS.roostHeight, 0],
   meanVelocity: [1, 0, 0],
@@ -143,6 +144,7 @@ function applyState(state) {
   renderState.pos = state.pos;
   renderState.vel = state.vel;
   renderState.roll = state.roll;
+  renderState.agit = state.agit;
   renderState.falcon = state.falcon;
   renderState.centroid = state.centroid;
   renderState.meanVelocity = state.meanVelocity;
@@ -151,6 +153,7 @@ function applyState(state) {
     attrs.iPos.array.set(state.pos);
     attrs.iVel.array.set(state.vel);
     attrs.iRoll.array.set(state.roll);
+    attrs.iWave.array.set(state.agit);
   }
 }
 
@@ -180,10 +183,11 @@ function rebuild() {
   renderState.pos = new Float32Array(ui.birds * 3);
   renderState.vel = new Float32Array(ui.birds * 3);
   renderState.roll = new Float32Array(ui.birds);
+  renderState.agit = new Float32Array(ui.birds);
   renderState.n = ui.birds;
   const geometry = birdGeometry.clone();
   const seeds = makeSeeds(ui.birds);
-  attrs = bindFlockAttributes(geometry, renderState.pos, renderState.vel, renderState.roll, seeds);
+  attrs = bindFlockAttributes(geometry, renderState.pos, renderState.vel, renderState.roll, seeds, renderState.agit);
   birds = new THREE.InstancedMesh(geometry, birdMaterial, ui.birds);
   for (let i = 0; i < ui.birds; i++) birds.setMatrixAt(i, identity);
   birds.instanceMatrix.needsUpdate = true;
@@ -202,6 +206,7 @@ function rebuild() {
       pos: flock.pos,
       vel: flock.vel,
       roll: flock.bank,
+      agit: flock.agit,
       falcon: flock.falcon,
       centroid: flock.centroid(),
       meanVelocity: flock.meanVelocity(),
@@ -448,6 +453,7 @@ renderer.setAnimationLoop((now) => {
         pos: flock.pos,
         vel: flock.vel,
         roll: flock.bank,
+        agit: flock.agit,
         falcon: flock.falcon,
         centroid: flock.centroid(),
         meanVelocity: flock.meanVelocity(),
@@ -471,6 +477,7 @@ renderer.setAnimationLoop((now) => {
     attrs.iPos.needsUpdate = true;
     attrs.iVel.needsUpdate = true;
     attrs.iRoll.needsUpdate = true;
+    attrs.iWave.needsUpdate = true;
   }
 
   const f = renderState.falcon;
@@ -564,6 +571,7 @@ window.murmuration = {
     return {
       n: renderState.n,
       falcon: renderState.falcon,
+      agit: renderState.agit,
       pos: renderState.pos,
       vel: renderState.vel,
     };

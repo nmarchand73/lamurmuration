@@ -7,12 +7,14 @@ function postState(doMeasure) {
   const pos = flock.pos.slice();
   const vel = flock.vel.slice();
   const roll = flock.bank.slice();
+  const agit = flock.agit.slice();
   self.postMessage({
     type: 'state',
     n: flock.n,
     pos,
     vel,
     roll,
+    agit,
     falcon: {
       active: flock.falcon.active,
       pos: flock.falcon.pos.slice(),
@@ -27,7 +29,7 @@ function postState(doMeasure) {
     meanVelocity: flock.meanVelocity(),
     shape: flock.shape,
     metrics: doMeasure ? measure(flock) : null,
-  }, [pos.buffer, vel.buffer, roll.buffer]);
+  }, [pos.buffer, vel.buffer, roll.buffer, agit.buffer]);
 }
 
 self.onmessage = (event) => {
