@@ -5,7 +5,13 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
   await expect(page.getByRole('heading', { name: 'La murmuration' })).toBeVisible();
   await expect(page.locator('canvas')).toBeVisible();
   await expect.poll(async () => page.evaluate(() => window.murmuration?.flock?.n ?? 0)).toBe(16000);
-  await expect(page.getByRole('slider', { name: "Nombre d'oiseaux" })).toHaveValue('16000');
+  // les réglages sont rangés dans un panneau
+  const slider = page.getByRole('slider', { name: "Nombre d'oiseaux" });
+  await expect(slider).toBeHidden();
+  await page.getByRole('button', { name: 'Réglages' }).click();
+  await expect(slider).toHaveValue('16000');
+  await page.keyboard.press('Escape');
+  await expect(slider).toBeHidden();
 
   await page.getByRole('button', { name: 'Proche' }).click();
   await expect(page.getByRole('button', { name: 'Proche' })).toHaveAttribute('aria-pressed', 'true');
@@ -19,7 +25,7 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
   await page.getByRole('button', { name: 'Musique' }).click();
   await expect.poll(async () => (await music()).playing).toBe(true);
 
-  await page.getByRole('button', { name: 'Suivre le faucon' }).click();
+  await page.getByRole('button', { name: 'Faucon', exact: true }).click();
   // cris décodés, et un sifflement quand le faucon pique
   const effects = () => page.evaluate(() => window.murmuration.effects);
   await expect.poll(async () => (await effects()).calls).toBe(true);
@@ -35,12 +41,13 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
     return Math.hypot(t.x - f[0], t.y - f[1], t.z - f[2]);
   })).toBeLessThan(3);
 
-  await page.getByRole('button', { name: 'Faucon', exact: true }).click();
+  await page.getByRole('button', { name: 'Lâcher le faucon' }).click();
   await expect.poll(async () => page.evaluate(() => window.murmuration.flock.falcon.active)).toBe(true);
 
   await page.getByRole('button', { name: 'Pause' }).click();
   await expect(page.getByRole('button', { name: 'Reprendre' })).toHaveAttribute('aria-pressed', 'true');
 
+  await page.getByRole('button', { name: 'Réglages' }).click();
   await page.getByRole('button', { name: 'Mesures' }).click();
   await expect(page.locator('#hud')).toContainText('oiseaux', { timeout: 4000 });
 
@@ -51,12 +58,12 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
 
   // dans la peau d'un oiseau ; un second clic en change, V en sort
   const rider = () => page.evaluate(() => window.murmuration.rider);
-  await page.getByRole('button', { name: 'Être un oiseau' }).click();
+  await page.getByRole('button', { name: 'Oiseau' }).click();
   const resumeRide = page.getByRole('button', { name: 'Reprendre' });
   if (await resumeRide.count()) await resumeRide.click();
   await expect.poll(async () => (await rider())?.distance ?? 99).toBeLessThan(1.5);
   const first = (await rider()).bird;
-  await page.getByRole('button', { name: 'Être un oiseau' }).click();
+  await page.getByRole('button', { name: 'Oiseau' }).click();
   await expect.poll(async () => (await rider()).bird).not.toBe(first);
   await page.keyboard.press('v');
   expect(await rider()).toBeNull();
@@ -65,9 +72,9 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
   await page.getByRole('button', { name: 'Coucher' }).click();
   const resume = page.getByRole('button', { name: 'Reprendre' });
   if (await resume.count()) await resume.click();
-  await expect(page.getByRole('button', { name: 'Faucon', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Lâcher le faucon' })).toBeDisabled();
   await expect.poll(async () => (await page.evaluate(() => window.murmuration.roost)).landed, { timeout: 30000 }).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Nouvelle soirée' }).click();
-  await expect(page.getByRole('button', { name: 'Faucon', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Lâcher le faucon' })).toBeEnabled();
   await expect.poll(async () => (await page.evaluate(() => window.murmuration.roost)).on).toBe(false);
 });

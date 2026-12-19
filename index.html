@@ -11,24 +11,29 @@
   <header class="brand">
     <h1>La murmuration</h1>
     <p>Étourneaux au crépuscule</p>
-    <small>Musique : « Gymnopedie No 1 » (Satie), Kevin MacLeod, incompetech.com, CC BY 4.0 · Cris : M.-L. Taÿ Pamart, R. Hodnett, CC BY-SA 4.0</small>
   </header>
-  <p class="hint">Souris : orbite et zoom · le pointeur écarte le vol · F faucon · V être un oiseau · Espace pause · S spectacle · H interface · M mesures</p>
   <div class="dock" role="toolbar" aria-label="Contrôles de la murmuration">
-    <div class="views" role="group" aria-label="Point de vue">
+    <div class="group views" role="group" aria-label="Point de vue">
       <button type="button" data-view="sol" aria-pressed="true">Sol</button>
       <button type="button" data-view="proche" aria-pressed="false">Proche</button>
       <button type="button" data-view="dessus" aria-pressed="false">Dessus</button>
       <button type="button" data-view="cinema" aria-pressed="false">Cinéma</button>
-      <button type="button" data-view="faucon" aria-pressed="false">Suivre le faucon</button>
-      <button type="button" data-view="oiseau" aria-pressed="false">Être un oiseau</button>
+      <button type="button" data-view="faucon" aria-pressed="false" title="Vue qui suit le faucon">Faucon</button>
+      <button type="button" data-view="oiseau" aria-pressed="false" title="Vue d'un étourneau (V)">Oiseau</button>
     </div>
-    <button type="button" id="falcon">Faucon</button>
-    <button type="button" id="roost">Coucher</button>
-    <button type="button" id="pause" aria-pressed="false">Pause</button>
-    <button type="button" id="spectacle" aria-pressed="false">Spectacle</button>
-    <button type="button" id="sound" aria-pressed="true">Son</button>
-    <button type="button" id="music" aria-pressed="true">Musique</button>
+    <div class="group" role="group" aria-label="Actions">
+      <button type="button" id="falcon" title="Touche F">Lâcher le faucon</button>
+      <button type="button" id="roost">Coucher</button>
+      <button type="button" id="pause" aria-pressed="false" title="Espace">Pause</button>
+      <button type="button" id="spectacle" aria-pressed="false" title="Plein écran sans boutons (S)">Spectacle</button>
+    </div>
+    <div class="group" role="group" aria-label="Son et réglages">
+      <button type="button" id="sound" aria-pressed="true">Son</button>
+      <button type="button" id="music" aria-pressed="true">Musique</button>
+      <button type="button" id="settings" aria-expanded="false" aria-controls="panel">Réglages</button>
+    </div>
+  </div>
+  <section id="panel" class="panel" aria-label="Réglages" hidden>
     <label class="field">
       <span>Oiseaux <strong id="birdsValue">16000</strong></span>
       <input id="birds" type="range" min="500" max="24000" step="500" value="16000" aria-label="Nombre d'oiseaux">
@@ -41,10 +46,12 @@
       <span>Vent</span>
       <input id="wind" type="range" min="0" max="1.4" step="0.05" value="0.35" aria-label="Intensité du vent">
     </label>
-    <label class="toggle"><input id="follow" type="checkbox" checked> Suivre</label>
-    <label class="toggle"><input id="inertia" type="checkbox"> Inertie</label>
+    <label class="toggle"><input id="follow" type="checkbox" checked> La caméra suit le vol</label>
+    <label class="toggle"><input id="inertia" type="checkbox"> Inertie de virage</label>
     <button type="button" id="metrics" class="ghost" aria-pressed="false">Mesures</button>
-  </div>
+    <p class="note">Souris : orbite et zoom, le pointeur écarte le vol.<br>F faucon · V oiseau · Espace pause · S spectacle · H interface · M mesures</p>
+    <p class="note">Musique : « Gymnopedie No 1 » (Satie), Kevin MacLeod, incompetech.com, CC BY 4.0<br>Cris : M.-L. Taÿ Pamart, R. Hodnett, CC BY-SA 4.0</p>
+  </section>
   <div id="hud" hidden></div>
   <script type="module" src="/src/main.js"></script>
 </body>

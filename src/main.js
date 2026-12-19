@@ -357,6 +357,16 @@ metricsBtn.addEventListener('click', () => {
 });
 spectacleBtn.addEventListener('click', () => setSpectacle(!ui.spectacle));
 const musicBtn = document.getElementById('music');
+const settingsBtn = document.getElementById('settings');
+const panel = document.getElementById('panel');
+function showSettings(open) {
+  panel.hidden = !open;
+  settingsBtn.setAttribute('aria-expanded', String(open));
+}
+settingsBtn.addEventListener('click', () => showSettings(panel.hidden));
+addEventListener('keydown', (e) => { if (e.code === 'Escape') showSettings(false); });
+// un clic dans la scène referme le panneau
+renderer.domElement.addEventListener('pointerdown', () => showSettings(false));
 roostBtn.addEventListener('click', () => {
   if (renderState.roost.on || roostBtn.textContent !== 'Coucher') {
     rebuild(); // nouvelle soirée : tout le vol repart, de jour

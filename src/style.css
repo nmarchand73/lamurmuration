@@ -46,104 +46,105 @@ canvas { display: block; }
   letter-spacing: 0.04em;
 }
 
-.brand small {
-  display: block;
-  margin-top: 4px;
-  font-size: 11px;
-  opacity: 0.7;
-}
-
 .dock {
   position: fixed;
   left: 12px;
   right: 12px;
-  bottom: 12px;
-  transform: none;
+  bottom: 14px;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px 10px;
-  align-items: center;
-  padding: 8px 12px;
+  gap: 8px;
+  pointer-events: none; /* seuls les blocs captent la souris */
+}
+
+.group, .panel {
   background: var(--glass);
   border: 1px solid var(--line);
-  border-radius: 16px;
   backdrop-filter: blur(16px);
+  pointer-events: auto;
 }
 
-.field {
+.group {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 108px;
-  flex: 0 0 auto;
-}
-
-.field span, .toggle, .dock button, .views button {
-  font-size: 12px;
-  letter-spacing: 0.04em;
-}
-
-.field span { color: var(--muted); }
-
-.field input[type="range"] {
-  width: 128px;
-  accent-color: var(--accent);
-}
-
-.views {
-  display: flex;
-  gap: 6px;
-}
-
-.dock button, .views button, .ghost {
-  min-height: 36px;
-  padding: 0 10px;
-  flex: 0 0 auto;
+  gap: 2px;
+  padding: 4px;
   border-radius: 999px;
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.04);
+}
+
+.dock button, .panel button {
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: none;
   color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.dock button:hover, .views button:hover, .ghost:hover,
-.dock button:focus-visible, .views button:focus-visible, .ghost:focus-visible,
-.field input:focus-visible {
+.dock button:hover { background: rgba(255, 255, 255, 0.1); }
+
+.dock button:focus-visible, .panel button:focus-visible, .field input:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
-.views button[aria-pressed="true"],
-.dock button[aria-pressed="true"] {
-  background: rgba(232, 163, 106, 0.22);
-  border-color: rgba(232, 163, 106, 0.55);
+.dock button[aria-pressed="true"], .panel button[aria-pressed="true"],
+.dock button[aria-expanded="true"] {
+  background: rgba(232, 163, 106, 0.26);
+  border-color: rgba(232, 163, 106, 0.6);
 }
 
-.toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  color: var(--ink);
-}
+.dock button:disabled { opacity: 0.4; cursor: default; }
 
-.hint {
+/* l'action principale se repère d'un coup d'œil */
+#falcon { background: rgba(232, 163, 106, 0.85); color: #1c1014; font-weight: 600; }
+.dock #falcon:hover:not(:disabled) { background: var(--accent); }
+
+.panel {
   position: fixed;
-  right: 20px;
-  top: 22px;
+  right: 14px;
+  bottom: 68px;
+  width: 280px;
+  max-height: calc(100vh - 90px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background: rgba(12, 10, 16, 0.72);
+}
+
+.panel[hidden] { display: none; }
+
+.panel .ghost { border-color: var(--line); }
+
+.field { display: flex; flex-direction: column; gap: 6px; }
+
+.field span, .toggle { font-size: 13px; }
+
+.field span { color: var(--muted); }
+
+.field input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+.toggle { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+
+.note {
+  margin: 0;
   color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  text-align: right;
-  pointer-events: none;
-  text-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  font-size: 11px;
+  line-height: 1.6;
+  opacity: 0.8;
 }
 
 #hud {
   position: fixed;
   left: 20px;
-  top: 108px; /* en haut : la barre peut occuper plusieurs lignes en bas */
+  top: 96px; /* en haut : la barre peut occuper plusieurs lignes en bas */
   color: var(--ink);
   font: 12px/1.55 ui-monospace, SFMono-Regular, monospace;
   background: var(--glass);
@@ -159,7 +160,7 @@ canvas { display: block; }
 
 body.ui-hidden .brand,
 body.ui-hidden .dock,
-body.ui-hidden .hint,
+body.ui-hidden .panel,
 body.ui-hidden #hud {
   opacity: 0;
   visibility: hidden;
@@ -169,12 +170,10 @@ body.ui-hidden #hud {
 @media (max-width: 980px) {
   .brand { top: 14px; left: 14px; }
   .brand h1 { font-size: 28px; }
-  .hint { display: none; }
-  .field { min-width: 92px; }
-  .field input[type="range"] { width: 92px; }
+  .panel { bottom: 116px; }
   #hud { top: 82px; left: 12px; max-width: calc(100vw - 24px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dock, #hud { backdrop-filter: none; }
+  .group, .panel, #hud { backdrop-filter: none; }
 }
