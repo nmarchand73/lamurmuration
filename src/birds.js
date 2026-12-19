@@ -36,8 +36,12 @@ export function createBirdGeometry() {
     .map(([x, z]) => vertex([x, 0.006, z], up, 0));
   index.push(tail[0], tail[1], tail[3], tail[1], tail[2], tail[3], tail[0], tail[3], tail[4]);
 
-  // ailes en quatre stations [envergure, bord d'attaque, bord de fuite] : elles se courbent au battement
-  const stations = [[0.024, 0.052, -0.048], [0.082, 0.05, -0.052], [0.145, 0.016, -0.05], [0.218, -0.05, -0.058]];
+  // ailes [envergure, bord d'attaque, bord de fuite] : larges à la base, pointues au bout.
+  // Cinq stations suffisent à l'arrondir ; chaque sommet se paie 16 000 fois.
+  const stations = [
+    [0.02, 0.066, -0.068], [0.072, 0.053, -0.066], [0.128, 0.027, -0.054],
+    [0.175, -0.012, -0.055], [0.218, -0.068, -0.07],
+  ];
   for (const s of [-1, 1]) {
     const wing = stations.map(([x, front, back]) => {
       const w = 0.2 + 0.8 * (x / 0.218);
@@ -115,7 +119,10 @@ const birdVertex = /* glsl */ `
     local *= smoothstep(0.35, 1.6, dist);
 
     vec3 world = iPos + r2 * local.x + u2 * local.y + fwd * local.z;
-    vec3 n = normalize(r2 * normal.x + u2 * normal.y + fwd * normal.z);
+    // l'aile levée ou baissée change d'éclairage : sa normale suit le battement
+    vec3 local_n = normal;
+    local_n.x -= w * beat * uFlap * sign(position.x) * step(0.001, w);
+    vec3 n = normalize(r2 * local_n.x + u2 * local_n.y + fwd * local_n.z);
 
     vNormal = n;
     vWorld = world;
@@ -153,6 +160,8 @@ const birdFragment = /* glsl */ `
   void main() {
     vec3 n = normalize(vNormal);
     vec3 viewDir = normalize(cameraPosition - vWorld);
+    // la face vue porte sa propre normale : sinon l'envers d'une aile s'allume comme un bord
+    if (dot(n, viewDir) < 0.0) n = -n;
     float ndl = max(dot(n, uSunDir), 0.0);
     float wrap = max(dot(n, uSunDir) * 0.5 + 0.5, 0.0);
     float hemi = n.y * 0.5 + 0.5;
@@ -171,13 +180,25 @@ const birdFragment = /* glsl */ `
 
     float flash = pow(max(dot(n, normalize(uSunDir + viewDir)), 0.0), 16.0);
     vec3 irid = mix(vec3(0.08, 0.22, 0.16), vec3(0.22, 0.08, 0.28), 0.5 + 0.5 * sin(vSeed * 12.0 + n.x * 4.0));
-    lit += irid * (rim * 0.12 + flash * 0.45) * uIridescence * (1.0 - 0.6 * vWing);
+    lit += irid * (rim * 0.04 + flash * 0.14) * uIridescence * (1.0 - 0.6 * vWing);
     lit += uSunColor * rim * 0.035;
 
-    // plumage d'hiver moucheté, visible seulement de près
-    vec3 cell = floor(vLocal * 190.0);
-    float dot_ = step(0.86, fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453));
-    lit += vec3(0.16, 0.13, 0.09) * dot_ * (1.0 - step(0.05, vWing)) * (1.0 - smoothstep(8.0, 30.0, vFogDepth));
+    float near = 1.0 - smoothstep(5.0, 18.0, vFogDepth);
+
+    // ailes : plumes brunes à la base, rémiges sombres au bout, liserés clairs vus de près
+    float isWing = step(0.05, vWing);
+    float span = clamp(abs(vLocal.x) / 0.218, 0.0, 1.0);
+    lit += vec3(0.022, 0.015, 0.009) * isWing * (1.0 - smoothstep(0.2, 0.75, span));
+    lit *= 1.0 - 0.35 * isWing * smoothstep(0.55, 1.0, span);
+    float feather = smoothstep(0.55, 1.0, sin((abs(vLocal.x) * 0.9 - vLocal.z * 0.45) * 330.0));
+    lit += vec3(0.007, 0.005, 0.003) * feather * isWing * near;
+
+    // plumage d'hiver : petites mouchetures rondes et discrètes sur le corps, de près seulement
+    vec3 grain = vLocal * 230.0;
+    vec3 cell = floor(grain);
+    float chosen = step(0.78, fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453));
+    float spot = chosen * (1.0 - smoothstep(0.2, 0.55, length(fract(grain) - 0.5)));
+    lit += vec3(0.11, 0.085, 0.055) * spot * (1.0 - isWing) * near;
     lit = mix(lit, vec3(0.045, 0.03, 0.018), vBeak); // bec sombre, comme en hiver
 
     lit *= 1.0 - 0.95 * vWave;
