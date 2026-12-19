@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Faucon pèlerin : x = droite, y = haut, z = bec. Envergure ≈ 2,7 m : grossi pour rester
 // lisible depuis la caméra (les étourneaux dessinés font ≈ 0,8 m).
-const SLATE = 0x0a0e18, DARK = 0x030407, RUST = 0x45200c;
+const SLATE = 0x0a0e18, DARK = 0x030407, RUST = 0x45200c, EDGE = 0xe8893a;
 
 function mesh(triangles, color, side) {
   const geometry = new THREE.BufferGeometry();
@@ -10,12 +10,21 @@ function mesh(triangles, color, side) {
   return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, side, fog: false }));
 }
 
-// liseré sombre : une aile vue par la tranche reste ainsi un trait net sur le ciel
+// liseré orangé : détache le corps sombre de la terre, et garde un trait net
+// quand l'aile est vue par la tranche
 function outline(triangles) {
-  const points = triangles.flatMap(([a, b, c]) => [a, b, b, c, c, a]).flat();
+  // le contour seulement : une arête partagée par deux triangles est intérieure
+  const edges = new Map();
+  for (const [a, b, c] of triangles) {
+    for (const edge of [[a, b], [b, c], [c, a]]) {
+      const key = edge.map(String).sort().join('|');
+      edges.set(key, edges.has(key) ? null : edge);
+    }
+  }
+  const points = [...edges.values()].filter(Boolean).flat(2);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: DARK, fog: false }));
+  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: EDGE, fog: false }));
 }
 
 // silhouette sombre pour trancher sur le ciel : dos ardoise, dessous roux foncé

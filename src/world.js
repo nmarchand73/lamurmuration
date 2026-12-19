@@ -178,7 +178,8 @@ const waterFragment = /* glsl */ `
       vec3 sky = tonemap(texture2D(uEnv, equirectUv(rotateY(refl, uYaw))).rgb);
       float luma = dot(sky, vec3(0.2126, 0.7152, 0.0722));
       sky = mix(vec3(luma), sky, 1.35);
-      col = mix(col, sky, 0.34 + fres * 0.58);
+      // eau plus sombre que le ciel qu'elle reflète, surtout vue de dessus
+      col = mix(col, sky * vec3(0.5, 0.56, 0.66), 0.2 + fres * 0.7);
     } else {
       vec3 sky = vec3(0.12, 0.09, 0.18);
       col = mix(col, sky, fres * 0.22);
@@ -258,6 +259,7 @@ const terrainFragment = /* glsl */ `
 
     float wet = 1.0 - smoothstep(168.0, 186.0, dist);
     col = mix(col, col * vec3(0.45, 0.42, 0.4), wet * 0.55);
+    col *= vec3(0.6, 0.62, 0.62); // assez sombre pour que les oiseaux s'en détachent
 
     float fog = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
     col = mix(col, uFogColor, fog);
@@ -469,7 +471,8 @@ function createTerrain() {
     for (let s = 0; s < segs; s++) {
       const i = r * (segs + 1) + s;
       const j = i + segs + 1;
-      indices.push(i, j, i + 1, i + 1, j, j + 1);
+      // sens trigonométrique vu de dessus, sinon le sol est éliminé au rendu
+      indices.push(i, i + 1, j, i + 1, j + 1, j);
     }
   }
   const geo = new THREE.BufferGeometry();
