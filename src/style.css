@@ -46,6 +46,13 @@ canvas { display: block; }
   letter-spacing: 0.04em;
 }
 
+.brand small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  opacity: 0.7;
+}
+
 .dock {
   position: fixed;
   left: 12px;

@@ -327,6 +327,12 @@ metricsBtn.addEventListener('click', () => {
   measureDue = ui.showMetrics;
 });
 spectacleBtn.addEventListener('click', () => setSpectacle(!ui.spectacle));
+const musicBtn = document.getElementById('music');
+musicBtn.addEventListener('click', () => {
+  const on = musicBtn.getAttribute('aria-pressed') !== 'true';
+  sound.setMusic(on);
+  musicBtn.setAttribute('aria-pressed', String(on));
+});
 soundBtn.addEventListener('click', () => {
   ui.sound = !ui.sound;
   sound.setEnabled(ui.sound);
@@ -564,6 +570,7 @@ window.murmuration = {
   },
   measure: () => renderState.metrics,
   get ui() { return ui; },
+  get music() { return sound.music; },
   get camera() {
     return { x: camera.position.x, y: camera.position.y, z: camera.position.z };
   },

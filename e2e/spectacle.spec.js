@@ -10,6 +10,15 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
   await page.getByRole('button', { name: 'Proche' }).click();
   await expect(page.getByRole('button', { name: 'Proche' })).toHaveAttribute('aria-pressed', 'true');
 
+  // le premier clic lance la musique, le bouton la coupe et la relance
+  const music = () => page.evaluate(() => window.murmuration.music);
+  await page.getByRole('button', { name: 'Sol', exact: true }).click();
+  await expect.poll(async () => (await music()).time).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Musique' }).click();
+  expect((await music()).playing).toBe(false);
+  await page.getByRole('button', { name: 'Musique' }).click();
+  await expect.poll(async () => (await music()).playing).toBe(true);
+
   await page.getByRole('button', { name: 'Suivre le faucon' }).click();
   await expect.poll(async () => page.evaluate(() => window.murmuration.flock.falcon.active)).toBe(true);
   await expect.poll(async () => page.evaluate(() => {

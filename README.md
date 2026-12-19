@@ -35,7 +35,7 @@ Le modèle de vol reste celui du prototype (voisins topologiques, roulis, faucon
 
 Le décor utilise un ciel photographique de coucher de soleil et des textures de marais de [Poly Haven](https://polyhaven.com), en licence CC0. Les crédits sont dans `public/env/CREDITS.txt`.
 
-Commandes : souris pour tourner et zoomer, survol du vol pour écarter les oiseaux, **F** pour le faucon, **espace** pour la pause, **S** pour le mode spectacle, **H** pour masquer l'interface, **M** pour les mesures. Le bandeau règle le nombre d'oiseaux, la vitesse, le vent, le son et le point de vue. Le son démarre au premier clic.
+Commandes : souris pour tourner et zoomer, survol du vol pour écarter les oiseaux, **F** pour le faucon, **espace** pour la pause, **S** pour le mode spectacle, **H** pour masquer l'interface, **M** pour les mesures. Le bandeau règle le nombre d'oiseaux, la vitesse, le vent, le son, la musique et le point de vue. Le son et la musique démarrent au premier clic ; « Son » coupe tout, « Musique » seulement le morceau. Musique : « Gymnopedie No 1 » de Satie par Kevin MacLeod, CC BY 4.0 (`public/audio/CREDITS.txt`).
 
 Écarts connus par rapport à la fiche [02-simulation.md](02-simulation.md) et à l'article :
 
