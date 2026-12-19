@@ -2,18 +2,27 @@ import * as THREE from 'three';
 
 // Faucon pèlerin : x = droite, y = haut, z = bec. Envergure ≈ 2,7 m : grossi pour rester
 // lisible depuis la caméra (les étourneaux dessinés font ≈ 0,8 m).
-const SLATE = 0x222b3a, DARK = 0x0d1016, CREAM = 0xa8865c;
+const SLATE = 0x0a0e18, DARK = 0x030407, RUST = 0x45200c;
 
 function mesh(triangles, color, side) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(triangles.flat(2), 3));
-  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, side }));
+  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, side, fog: false }));
 }
 
-// dos ardoise, dessous crème : deux faces d'une même surface
+// liseré sombre : une aile vue par la tranche reste ainsi un trait net sur le ciel
+function outline(triangles) {
+  const points = triangles.flatMap(([a, b, c]) => [a, b, b, c, c, a]).flat();
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: DARK, fog: false }));
+}
+
+// silhouette sombre pour trancher sur le ciel : dos ardoise, dessous roux foncé
 const sheet = (triangles) => new THREE.Group().add(
   mesh(triangles, SLATE, THREE.FrontSide),
-  mesh(triangles, CREAM, THREE.BackSide),
+  mesh(triangles, RUST, THREE.BackSide),
+  outline(triangles),
 );
 
 export function createFalcon() {
@@ -23,7 +32,7 @@ export function createFalcon() {
   const nose = [0, 0.03, 0.42], back = [0, 0.11, 0.08], belly = [0, -0.11, 0.08];
   const l = [-0.11, 0, 0.1], r = [0.11, 0, 0.1], rump = [0, 0.01, -0.32];
   bird.add(mesh([[nose, l, back], [nose, back, r], [back, l, rump], [back, rump, r]], SLATE, THREE.DoubleSide));
-  bird.add(mesh([[nose, belly, l], [nose, r, belly], [belly, rump, l], [belly, r, rump]], CREAM, THREE.DoubleSide));
+  bird.add(mesh([[nose, belly, l], [nose, r, belly], [belly, rump, l], [belly, r, rump]], RUST, THREE.DoubleSide));
   // calotte sombre et queue
   bird.add(mesh([[[0, 0.05, 0.44], [-0.07, 0.07, 0.27], [0.07, 0.07, 0.27]]], DARK, THREE.DoubleSide));
   bird.add(mesh([
