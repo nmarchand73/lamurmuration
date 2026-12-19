@@ -48,6 +48,14 @@ Commandes : souris pour tourner et zoomer, survol du vol pour écarter les oisea
 - le vol s'allonge trop (environ 1 : 2,5 : 11 après 30 s, pour 1 : 2,8 : 5,6 observé) ; baisser la cohésion à 0,7 et renforcer le rappel au dortoir le réduit sans le résoudre, au prix d'un écart à l'article ;
 - un faucon finit par alarmer presque tout le vol ; rien n'a été lu qui permette de dire si c'est réaliste.
 
+## Branche `inertie-virage` (expérimentale)
+
+La case **Inertie** ajoute une inertie de virage, d'après Attanasi 2014. Elle est décochée par défaut. Cochée, un virage lancé par 10 oiseaux se propage à environ 10 à 15 m/s (10 à 20 m/s observés). En contrepartie : l'onde s'atténue dans les grands vols, l'alignement monte à 1,00, le vol s'aplatit beaucoup (vers 1 : 10 : 12 à 2 000 oiseaux) et les oiseaux ne s'inclinent pas quand l'inertie les fait tourner. L'échange réciproque entre voisins est une adaptation propre à ce projet.
+
+À un pas de 50 ms, l'inertie disloque le vol : le pas est donc limité à 33 ms sur cette branche.
+
+Au-delà de 1/60 s de pas, un tiers des oiseaux au plus revoit ses voisins à chaque pas : le coût d'un pas reste stable, mais le temps de réaction dépasse les 50 ms de l'article.
+
 ## Mesures
 
 À 16 000 oiseaux dans Chrome sur un Mac M5 : 60 images/s et 60 pas de simulation par seconde, en temps réel. Le calcul reste donc sur CPU, dans un worker.

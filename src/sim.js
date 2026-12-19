@@ -31,6 +31,8 @@ export class Flock {
     this.alarm = new Float32Array(n); // >0 : en manœuvre ; <0 : réfractaire
     this.alarmSide = new Int8Array(n);
     this.clock = new Float32Array(n);
+    this.spin = new Float32Array(n); // inertie de virage : taux de virage propre (rad/s)
+    this.spinGain = new Float32Array(n);
     this.force = new Float32Array(n * 3); // force sociale, tenue entre deux réactions
     this.falcon = { active: false, pos: [0, 0, 0], vel: [0, 0, 0], t: 0 };
     this.pointer = { active: false, pos: [0, 0, 0] };
@@ -247,7 +249,36 @@ export class Flock {
     if (f.t <= 0) f.active = false;
   }
 
+  // Inertie de virage, d'après Attanasi 2014 (éq. 6 à 8) : dφ/dt = s, et s varie sous l'action des
+  // voisins. Adaptation à ce modèle : chaque échange est réciproque (ce qu'un oiseau reçoit, son
+  // voisin le perd). Sans cela, les voisinages à sens unique pompent de l'énergie et le vol se disloque.
+  turnInertia(dt) {
+    const { n, vel, nb, spin, spinGain, p } = this;
+    const stiffness = p.waveSpeed ** 2 * 6; // (c / a)² avec a ≈ 1 m, pour 6 voisins
+    spinGain.fill(0);
+    for (let i = 0; i < n; i++) {
+      const x = vel[i * 3], z = vel[i * 3 + 2], l = Math.hypot(x, z) || 1;
+      for (let m = 0; m < this.nbCount[i]; m++) {
+        const j = nb[i * K + m];
+        const xj = vel[j * 3], zj = vel[j * 3 + 2];
+        const sin = (x * zj - z * xj) / (l * (Math.hypot(xj, zj) || 1)); // sin(φj − φi)
+        const share = (stiffness * sin) / (2 * p.neighbours);
+        spinGain[i] += share;
+        spinGain[j] -= share;
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      spin[i] += (spinGain[i] - p.spinDamping * spin[i]) * dt;
+      const a = spin[i] * dt, c = Math.cos(a), s = Math.sin(a);
+      const x = vel[i * 3], z = vel[i * 3 + 2];
+      vel[i * 3] = x * c - z * s;
+      vel[i * 3 + 2] = x * s + z * c;
+    }
+  }
+
   step(dt) {
+    if (this.p.waveSpeed > 0) this.turnInertia(dt);
+    else this.spin.fill(0);
     const { n, pos, vel, p, force, falcon } = this;
     this.time += dt;
     this.stepFalcon(dt);
