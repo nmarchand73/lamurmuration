@@ -4,8 +4,8 @@ const G = 9.81;
 const K = 16; // taille maximale d'une liste de voisins
 const ALARM_TIME = 0.9; // durée de la manœuvre de fuite (s)
 const REFRACTORY = 2.5; // délai avant de pouvoir être ré-alarmé (s)
-const TURN_TIME = 1.35; // durée d'un virage initié (s)
-const SHAPE_MODES = ['drift', 'ribbon', 'void', 'split', 'turn'];
+// formes chorégraphiées, actives seulement en mode Spectacle (p.spectacle)
+const SHAPE_MODES = ['drift', 'ribbon', 'void', 'split'];
 
 function mulberry32(a) {
   return () => {
@@ -30,8 +30,6 @@ export class Flock {
     this.border = new Float32Array(n); // centralité 0..1 (1 = bord)
     this.alarm = new Float32Array(n); // >0 : en manœuvre ; <0 : réfractaire
     this.alarmSide = new Int8Array(n);
-    this.turn = new Float32Array(n); // >0 : en virage initié
-    this.turnSide = new Int8Array(n);
     this.clock = new Float32Array(n);
     this.force = new Float32Array(n * 3); // force sociale, tenue entre deux réactions
     this.falcon = { active: false, pos: [0, 0, 0], vel: [0, 0, 0], t: 0 };
@@ -48,7 +46,6 @@ export class Flock {
     this.splitGap = 0;
     this.meanVx = 1;
     this.meanVz = 0;
-    this.nextTurn = 3 + this.rand() * 3;
 
     // grille spatiale hachée
     this.cell = 2.5;
@@ -172,11 +169,6 @@ export class Flock {
         this.alarm[i] = ALARM_TIME;
         this.alarmSide[i] = this.alarmSide[j];
       }
-      // contagion du virage : quelques initiateurs, puis l'onde traverse le vol
-      if (this.turn[i] <= 0 && this.turn[j] > 0.25 && this.turn[j] < TURN_TIME - p.reactionTime) {
-        this.turn[i] = TURN_TIME;
-        this.turnSide[i] = this.turnSide[j];
-      }
     }
 
     let fx = 0, fy = 0, fz = 0;
@@ -222,23 +214,6 @@ export class Flock {
     this.pointer.pos[2] = z;
   }
 
-  startTurn() {
-    const side = this.rand() < 0.5 ? -1 : 1;
-    let started = 0;
-    for (let tries = 0; tries < this.n && started < 14; tries++) {
-      const i = Math.floor(this.rand() * this.n);
-      if (this.border[i] < 0.28 || this.turn[i] > 0) continue;
-      this.turn[i] = TURN_TIME;
-      this.turnSide[i] = side;
-      started++;
-    }
-    if (started === 0) {
-      const i = Math.floor(this.rand() * this.n);
-      this.turn[i] = TURN_TIME;
-      this.turnSide[i] = side;
-    }
-  }
-
   chooseShape() {
     const prev = this.shape;
     let next = SHAPE_MODES[Math.floor(this.rand() * SHAPE_MODES.length)];
@@ -248,7 +223,6 @@ export class Flock {
     this.nextShape = 5 + this.rand() * 5;
     this.splitAxis = this.rand() * Math.PI * 2;
     this.splitGap = 0;
-    if (next === 'turn') this.startTurn();
   }
 
   attack() {
@@ -298,13 +272,13 @@ export class Flock {
     this.meanVx = mvx / n;
     this.meanVz = mvz / n;
 
-    this.shapeT += dt;
-    this.nextTurn -= dt;
-    if (this.nextTurn <= 0) {
-      this.startTurn();
-      this.nextTurn = 4.5 + this.rand() * 5;
+    if (p.spectacle) {
+      this.shapeT += dt;
+      if (this.shapeT >= this.nextShape) this.chooseShape();
+    } else {
+      this.shape = 'drift';
+      this.shapeT = 0;
     }
-    if (this.shapeT >= this.nextShape) this.chooseShape();
 
     const bound = 24 + Math.cbrt(n) * 1.7;
     const heading = Math.atan2(this.meanVz, this.meanVx);
@@ -441,11 +415,6 @@ export class Flock {
         this.alarm[i] = al - dt > 0 ? al - dt : -REFRACTORY;
       } else if (al < 0) {
         this.alarm[i] = Math.min(0, al + dt);
-      }
-      if (this.turn[i] > 0) {
-        const phase = 1 - this.turn[i] / TURN_TIME;
-        target += this.turnSide[i] * (phase < 0.72 ? 1 : -0.25) * 0.95;
-        this.turn[i] = Math.max(0, this.turn[i] - dt);
       }
       target = Math.max(-maxRoll, Math.min(maxRoll, target));
       const rate = Math.abs(target) > Math.abs(this.roll[i]) ? p.rollInRate : p.rollOutRate;

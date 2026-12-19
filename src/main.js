@@ -299,6 +299,7 @@ function setPause(value) {
 
 function setSpectacle(value) {
   ui.spectacle = value;
+  PARAMS.spectacle = value;
   spectacleBtn.setAttribute('aria-pressed', String(ui.spectacle));
   document.body.classList.toggle('ui-hidden', ui.spectacle);
   if (ui.spectacle) {
@@ -373,7 +374,7 @@ renderer.setAnimationLoop((now) => {
         worker.postMessage({
           type: 'step',
           dt,
-          params: { speedScale: PARAMS.speedScale, wind: PARAMS.wind },
+          params: { speedScale: PARAMS.speedScale, wind: PARAMS.wind, spectacle: PARAMS.spectacle },
           measure: ui.showMetrics,
         });
       }

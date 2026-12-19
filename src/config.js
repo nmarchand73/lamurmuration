@@ -27,6 +27,7 @@ export const PARAMS = {
   flatten: 1.22, // cohésion verticale : vols aplatis, un peu plus d'épaisseur en virage
   falconSpeed: 25, // m/s
   alarmRadius: 12, // m
+  spectacle: false, // formes chorégraphiées (ruban, vide, scission)
   speedScale: 1, // multiplicateur de la vitesse de croisière
   wind: 0.35, // intensité du vent (0 = calme)
   pointerRadius: 26, // m
