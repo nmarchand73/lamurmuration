@@ -1,5 +1,8 @@
 // Valeurs « article » : Hemelrijk & Hildenbrandt 2011, tableau 1.
 // Valeurs « réglage » : choisies pour ce prototype (voir 02-simulation.md).
+// vitesse d'onde visée quand l'inertie de virage est activée (m/s)
+export const INERTIA_WAVE_SPEED = 12;
+
 export const PARAMS = {
   // article
   cruiseSpeed: 10, // m/s
@@ -30,6 +33,8 @@ export const PARAMS = {
   falconSpeed: 25, // m/s
   alarmRadius: 12, // m
   spectacle: false, // formes chorégraphiées (ruban, vide, scission)
+  waveSpeed: 0, // inertie de virage : 0 = désactivée
+  spinDamping: 0.3, // 1/s, amortissement du taux de virage
   speedScale: 1, // multiplicateur de la vitesse de croisière
   cruiseSpread: 0.04, // écart des vitesses de croisière entre oiseaux (0,04 = ± 2 %)
   envelopePull: 0.01, // N/m, rappel vers le centre pour les oiseaux égarés loin du vol

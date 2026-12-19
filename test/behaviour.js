@@ -4,8 +4,8 @@ import { Flock } from '../src/sim.js';
 import { measure } from '../src/metrics.js';
 import { PARAMS } from '../src/config.js';
 
-export function checkBehaviour(t, birds, { seconds = 30, seed = 1 } = {}) {
-  const flock = new Flock(birds, { ...PARAMS }, seed);
+export function checkBehaviour(t, birds, { seconds = 30, seed = 1, params = {} } = {}) {
+  const flock = new Flock(birds, { ...PARAMS, ...params }, seed);
   const dt = 1 / 60;
   const failures = [];
   for (let step = 1; step <= seconds * 60; step++) {

@@ -1,4 +1,4 @@
-// npm run waves [-- <oiseaux> <initiateurs> <tirage>]
+// npm run waves [-- <oiseaux> <initiateurs> <tirage> <vitesse d'onde de l'inertie, 0 = sans>]
 // Vitesse des ondes. Deux vols identiques (même tirage) : dans l'un, quelques oiseaux d'un bord
 // tournent de 90°. Tout écart de cap entre les jumeaux vient donc de la propagation du virage.
 // Observé (Attanasi 2014) : 10 à 20 m/s, avec très peu d'atténuation.
@@ -8,11 +8,12 @@ import { PARAMS } from '../src/config.js';
 const n = Number(process.argv[2] || 2000);
 const leaders = Number(process.argv[3] || 10);
 const seed = Number(process.argv[4] || 1);
+const waveSpeed = Number(process.argv[5] || 0);
 const dt = 1 / 60;
 const WARMUP = 10, WATCH = 5, TURN = 0.5;
 
 const make = () => {
-  const f = new Flock(n, { ...PARAMS }, seed);
+  const f = new Flock(n, { ...PARAMS, waveSpeed }, seed);
   for (let s = 0; s < WARMUP / dt; s++) f.step(dt);
   return f;
 };
@@ -88,6 +89,11 @@ function front(arrival, dist, skip) {
   // portée : distance sous laquelle se trouvent 90 % des oiseaux touchés, comparée à l'étendue du vol
   const p90 = (ids) => (ids.length ? ids.map((i) => dist[i]).sort((a, b) => a - b)[Math.floor(ids.length * 0.9)].toFixed(0) : '0');
   console.log(`  portée (écart > 5°) : ${p90(far.filter((i) => arrival[0][i] >= 0))} m sur un vol de ${p90(far)} m`);
+  const end = far.map((i) => {
+    const d = Math.atan2(turned.vel[i * 3 + 2], turned.vel[i * 3]) - Math.atan2(control.vel[i * 3 + 2], control.vel[i * 3]);
+    return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * 180 / Math.PI;
+  }).sort((a, b) => a - b);
+  console.log(`  cap à la fin (consigne 90°) : médiane ${end[end.length >> 1].toFixed(0)}°`);
   console.log(`  écart maximal médian : quart le plus proche ${median(far.slice(0, q))}°, quart le plus loin ${median(far.slice(-q))}°`);
 }
 

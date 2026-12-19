@@ -7,7 +7,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Flock } from './sim.js';
 import { measure } from './metrics.js';
-import { PARAMS } from './config.js';
+import { PARAMS, INERTIA_WAVE_SPEED } from './config.js';
 import {
   bindFlockAttributes,
   createBirdGeometry,
@@ -277,6 +277,9 @@ speedInput.addEventListener('input', () => {
 windInput.addEventListener('input', () => {
   PARAMS.wind = Number(windInput.value);
 });
+document.getElementById('inertia').addEventListener('change', (e) => {
+  PARAMS.waveSpeed = e.target.checked ? INERTIA_WAVE_SPEED : 0;
+});
 followInput.addEventListener('change', () => {
   ui.follow = followInput.checked;
 });
@@ -393,7 +396,7 @@ renderer.setAnimationLoop((now) => {
         worker.postMessage({
           type: 'step',
           dt: pendingTime,
-          params: { speedScale: PARAMS.speedScale, wind: PARAMS.wind, spectacle: PARAMS.spectacle },
+          params: { speedScale: PARAMS.speedScale, wind: PARAMS.wind, spectacle: PARAMS.spectacle, waveSpeed: PARAMS.waveSpeed },
           measure: measureDue,
         });
         pendingTime = 0;
