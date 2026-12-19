@@ -209,6 +209,16 @@ function rebuild() {
 }
 
 const lift = () => (ui.view === 'sol' ? 24 : 0);
+// vue Sol : la caméra reste sur l'eau, sinon elle finit dans les roseaux de la rive
+const SHORE_LIMIT = 100;
+function keepOffShore() {
+  if (ui.view !== 'sol') return;
+  const r = Math.hypot(camera.position.x, camera.position.z);
+  if (r > SHORE_LIMIT) {
+    camera.position.x *= SHORE_LIMIT / r;
+    camera.position.z *= SHORE_LIMIT / r;
+  }
+}
 function setView() {
   controls.target.copy(follow);
   controls.target.y -= lift();
@@ -467,6 +477,7 @@ renderer.setAnimationLoop((now) => {
   }
 
   controls.update();
+  keepOffShore();
   world.update(camera, birdUniforms.uTime.value);
   gradePass.uniforms.uTime.value = birdUniforms.uTime.value;
   composer.render();

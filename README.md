@@ -26,10 +26,11 @@ Recherche faite le 16/12/2026.
 npm install
 npm run dev       # puis ouvrir l'adresse affichée (http://localhost:5173 par défaut)
 npm run metrics   # mesures hors écran : npm run metrics -- 2000 60
-npm run smoketest # parcours UI Playwright
+npm test          # comportement du vol à 2 000 et 16 000 oiseaux
+npm run smoketest # parcours UI Playwright (demande `npx playwright install`)
 ```
 
-Le modèle de vol reste celui du prototype (voisins topologiques, roulis, faucon), avec des virages spontanés, des rubans, des vides et des scissions temporaires. La simulation tourne dans un worker ; le rendu lit position, vitesse et roulis dans le shader.
+Le modèle de vol reste celui du prototype (voisins topologiques, roulis, faucon), et les virages viennent du dortoir, du vent et du faucon. Les rubans, vides et scissions sont des forces chorégraphiées, actives seulement en mode Spectacle. La simulation tourne dans un worker ; le rendu lit position, vitesse et roulis dans le shader.
 
 Le décor utilise un ciel photographique de coucher de soleil et des textures de marais de [Poly Haven](https://polyhaven.com), en licence CC0. Les crédits sont dans `public/env/CREDITS.txt`.
 
@@ -41,4 +42,12 @@ Commandes : souris pour tourner et zoomer, survol du vol pour écarter les oisea
 - dortoir d'environ 96 m au lieu de 150 m, avec une dérive lente et une force de virage plus forte ;
 - cohésion verticale renforcée (`flatten`) et vitesses de roulis choisies à la main ;
 - le voisinage reste une grille spatiale CPU, déportée dans un worker plutôt qu'en compute shader ;
-- la vitesse de propagation des ondes n'est pas mesurée.
+- la vitesse de propagation des ondes n'est pas mesurée ;
+- le vol s'allonge trop (jusqu'à environ 1 : 3 : 14 pour 1 : 2,8 : 5,6 observé) ;
+- un faucon finit par alarmer presque tout le vol ; rien n'a été lu qui permette de dire si c'est réaliste.
+
+## Mesures
+
+À 16 000 oiseaux dans Chrome sur un Mac M5 : 60 images/s et 60 pas de simulation par seconde, en temps réel. Le calcul reste donc sur CPU, dans un worker.
+
+Les bornes vérifiées par `npm test` (alignement, plus proche voisin, vitesse, plus grand groupe) sont dans [test/behaviour.js](test/behaviour.js).
