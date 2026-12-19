@@ -39,27 +39,18 @@ Autour du lac, des collines boisées, des montagnes et un arrière-pays planté 
 
 Le décor utilise un ciel photographique de coucher de soleil et des textures de marais de [Poly Haven](https://polyhaven.com), en licence CC0. Les crédits sont dans `public/env/CREDITS.txt`.
 
-Caméra : « Sol », « Proche », « Dessus » et « Faucon » (`src/director.js`) glissent de l'une à l'autre et cadrent selon l'étendue du vol. « Sol » est un observateur qui reste en place, se retourne et zoome ; « Proche » suit de trois quarts arrière. Tourner à la souris reprend la main jusqu'au prochain choix de vue ou au prochain plan.
+Caméra : chaque vue déroule son propre scénario (`src/cinema.js`), qui change avec la scène (vol calme, chasse, coucher, étapes de la journée). On passe d'une vue à l'autre en glissant (`src/director.js`) ; tourner à la souris arrête le scénario jusqu'à ce qu'on rechoisisse la vue (en « Cinéma », jusqu'au plan suivant).
 
-« Cinéma » (`src/cinema.js`) est un montage à la manière d'un documentaire animalier, en format 2,39:1 et ouvert par un fondu depuis le noir : contre-jour face au couchant, longues focales pour tasser le vol, grands angles à l'intérieur, vol sur le tiers supérieur, coupes franches. La suite de plans change avec la scène : vol calme, chasse du faucon (traque de près, piqué face caméra, vol qui se déchire), coucher au dortoir, et chaque étape de la journée.
+| Vue | Point de vue | Plans en vol calme |
+|---|---|---|
+| Sol | un observateur à pied sur la berge | guet, jumelles, reflet, sous le vol, lever depuis les roseaux |
+| Proche | parmi les oiseaux | trois quarts arrière, travelling, de face, dans le vol, contre-plongée |
+| Dessus | la forme du vol sur le paysage | à la verticale, oblique, grue, spirale |
+| Faucon | le prédateur | à l'épaule, de trois quarts, piqué, profil serré |
+| Oiseau | les yeux d'un étourneau (`src/ride.js`) | devant, le voisin, le couchant, le sol, puis un autre oiseau |
+| Cinéma | montage de documentaire en 2,39:1, ouvert au noir | tous, avec contre-jour, longues focales et coupes franches |
 
-Commandes : souris pour tourner et zoomer, survol du vol pour écarter les oiseaux, **F** pour le faucon, **V** ou la vue « Oiseau » pour voler à la place d'un étourneau (souris : tourner la tête ; second clic : changer d'oiseau), le bouton « Coucher » pour la fin de soirée (le vol descend par paquets dans les roseaux et la nuit tombe, en une minute environ ; « Nouvelle soirée » le relance), **espace** pour la pause, **S** pour le mode spectacle, **H** pour masquer l'interface, **M** pour les mesures. Le panneau « Réglages » règle le nombre d'oiseaux, la vitesse, le vent, le suivi et l'inertie ; la barre du bas porte les points de vue, les actions et le son. Le son et la musique démarrent au premier clic ; « Son » coupe tout, « Musique » seulement le morceau. Musique : « Gymnopedie No 1 » de Satie par Kevin MacLeod, CC BY 4.0. Cris : deux enregistrements d'étourneaux (M.-L. Taÿ Pamart, R. Hodnett, CC BY-SA 4.0), plus forts pendant le coucher. Le sifflement du faucon en piqué est synthétisé, pas enregistré. Détails dans `public/audio/CREDITS.txt`.
-
-Écarts connus par rapport à la fiche [02-simulation.md](02-simulation.md) et à l'article :
-
-- l'angle mort s'applique aussi à la séparation (sauf au contact) ;
-- dortoir d'environ 96 m au lieu de 150 m, avec une dérive lente et une force de virage plus forte ;
-- cohésion verticale renforcée (`flatten`) et vitesses de roulis choisies à la main ;
-- le voisinage reste une grille spatiale CPU, déportée dans un worker plutôt qu'en compute shader ;
-- **un virage ne se propage pas** : des initiateurs qui tournent de 90° ne sont pas suivis (écart médian d'environ 10° près d'eux, presque nul au loin dans les grands vols), alors qu'on observe une propagation à 10 à 20 m/s avec très peu d'atténuation ;
-- l'onde d'alarme atteint tout le vol à environ 16 à 36 m/s, mais elle vient d'une règle de contagion écrite dans le code, pas des interactions de vol ;
-- le vol s'allonge trop (environ 1 : 2,5 : 11 après 30 s, pour 1 : 2,8 : 5,6 observé) ; baisser la cohésion à 0,7 et renforcer le rappel au dortoir le réduit sans le résoudre, au prix d'un écart à l'article ;
-- les ondes sombres suivent le mécanisme proposé par Hemelrijk et al. 2015 ([résumé et extraits lus](https://link.springer.com/article/10.1007/s00265-015-1891-3), pas le texte intégral) : un coup de roulis recopié de voisin en voisin, qui montre un instant le plat des ailes. Mesurée à 14,6 m/s sur 2000 oiseaux, contre 13,4 m/s observés (Procaccini et al. 2011, chiffre repris de Hemelrijk, article non lu). Ici le roulis ne change pas la trajectoire, la surface gagnée et un léger assombrissement sont ajoutés pour le dessin : la densité de la bande est calée sur une photo réelle (figure 3 de [Hemelrijk et al. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4564680), image de C. Carere), où le vol ordinaire couvre environ 28 % du ciel et la bande 55 à 70 % ; ici, sur un vol déjà plus serré, on passe d'environ 50 % à 70 %, et des ondes naissent aussi sans faucon (réglage `waveCalm`) ;
-- le coucher (paquets, entonnoir, durée, baisse de lumière) est une mise en scène du projet, sans observations à l'appui ; pendant qu'il a lieu, pas de chasse ;
-- formes et couleurs des étourneaux calées à l'œil sur des photos de Wikimedia Commons ([en vol](https://commons.wikimedia.org/wiki/File:European_starling_(Sturnus_vulgaris)_in_flight_Almoloya_composite.jpg), [plumage moucheté](https://commons.wikimedia.org/wiki/File:Sturnus_vulgaris_-California-8.jpg)) ; aucune n'est incluse dans le projet. Le bec reste sombre, comme en hiver ;
-- formes et plumage du faucon calés à l'œil sur des photos de pèlerins de Wikimedia Commons ([dessous, ailes ouvertes](https://commons.wikimedia.org/wiki/File:Falco_peregrinus_-Morro_Rock,_Morro_Bay,_California,_USA_-flying-8.jpg), [dessous](https://commons.wikimedia.org/wiki/File:Falco_peregrinus_-England_-flying-8_(2).jpg), [dos et pattes](https://commons.wikimedia.org/wiki/File:A_Peregrine_Falcon_in_Flight_(49524987411).jpg), [profil, un jeune](https://commons.wikimedia.org/wiki/File:Falco_peregrinus_flight_Humber_Bay_Park_Toronto.jpg)) ; aucune n'est incluse dans le projet. Le modèle vise l'adulte ; les rayures sont calculées dans `src/falcon.js` et ne se distinguent que de près ;
-- le faucon (touche F, ou la vue « Faucon » pour l'accompagner) chasse pendant 30 s : il monte en battant des ailes, pique ailes repliées sur un oiseau du bord, puis remonte sur son élan. En simulation il passe d'environ 15 à 36 m/s. Poussée, traînée et hauteur d'attaque sont des réglages du projet (`src/config.js`), pas des mesures, et il ne capture rien. Il est dessiné plus grand que nature. Il détache parfois une partie du vol, qui met jusqu'à 75 s à revenir ;
-- un faucon finit par alarmer presque tout le vol ; rien n'a été lu qui permette de dire si c'est réaliste.
+Lumière (`src/light.js`) : l'étalonnage dépend du moment (heure dorée, chasse froide, embrasement du coucher, aube, plein jour), du plan et de l'angle avec le soleil. À contre-jour les hautes lumières sont retenues et le soleil laisse un voile dans l'objectif ; soleil dans le dos, les couleurs du paysage sont pleines.
 
 ## Inertie de virage (expérimentale)
 

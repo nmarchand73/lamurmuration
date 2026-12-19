@@ -1,6 +1,6 @@
-// Montage de la vue Cinéma : une grammaire de documentaire animalier.
-// Contre-jour face au couchant, focales longues pour densifier le vol, grands angles pour y entrer,
-// horizon bas et vol au tiers supérieur, coupes motivées (faucon, coucher, étapes de la journée).
+// Découpage : chaque vue a son scénario, avec son point de vue propre. Grammaire de documentaire
+// animalier : contre-jour face au couchant, focales longues pour densifier le vol, grands angles
+// pour y entrer, vol au tiers supérieur, coupes motivées (faucon, coucher, étapes de la journée).
 import * as THREE from 'three';
 import { groundAt } from './terrain.js';
 import { shoreRadius } from './shore.js';
@@ -11,25 +11,56 @@ const clamp = THREE.MathUtils.clamp;
 const smooth = (t) => { const c = clamp(t, 0, 1); return c * c * (3 - 2 * c); };
 const deg = THREE.MathUtils.radToDeg, rad = THREE.MathUtils.degToRad;
 
-// chaque contexte a son découpage : [plan, durée en secondes]
-const SEQUENCES = {
-  calme: [['ouverture', 13], ['longue', 12], ['travelling', 10], ['dedans', 9], ['zenith', 10], ['passage', 10], ['reflet', 11], ['spirale', 12]],
-  faucon: [['traque', 6], ['attaque', 5], ['panique', 6], ['traque', 5]],
-  coucher: [['coucher', 14], ['longue', 9], ['plongeon', 11]],
-  aube: [['depart', 12], ['travelling', 9], ['longue', 10]],
-  aller: [['travelling', 10], ['dedans', 8], ['survol', 11], ['passage', 10]],
-  champs: [['herbe', 9], ['champ', 11], ['herbe', 8], ['survol', 9]],
-  retour: [['survol', 10], ['travelling', 9], ['passage', 10], ['longue', 10]],
-  soir: [['longue', 11], ['travelling', 9], ['ouverture', 12], ['zenith', 9], ['reflet', 11]],
+// par vue puis par contexte : [plan, durée en secondes] ; un contexte absent reprend « calme »
+const SCENARIOS = {
+  // le montage complet : tout est permis
+  cinema: {
+    calme: [['ouverture', 13], ['longue', 12], ['travelling', 10], ['dedans', 9], ['zenith', 10], ['passage', 10], ['reflet', 11], ['spirale', 12]],
+    faucon: [['traque', 6], ['attaque', 5], ['panique', 6], ['traque', 5]],
+    coucher: [['coucher', 14], ['longue', 9], ['plongeon', 11]],
+    aube: [['depart', 12], ['travelling', 9], ['longue', 10]],
+    aller: [['travelling', 10], ['dedans', 8], ['survol', 11], ['passage', 10]],
+    champs: [['herbe', 9], ['champ', 11], ['herbe', 8], ['survol', 9]],
+    retour: [['survol', 10], ['travelling', 9], ['passage', 10], ['longue', 10]],
+    soir: [['longue', 11], ['travelling', 9], ['ouverture', 12], ['zenith', 9], ['reflet', 11]],
+  },
+  // un observateur à pied : la caméra ne quitte jamais le sol
+  sol: {
+    calme: [['guet', 16], ['jumelles', 11], ['reflet', 12], ['zenith', 11], ['ouverture', 13]],
+    faucon: [['guet', 7], ['jumelles', 6], ['zenith', 6]],
+    coucher: [['coucher', 15], ['plongeon', 12], ['reflet', 10]],
+    aube: [['depart', 14], ['guet', 12]],
+    champs: [['herbe', 11], ['champ', 13]],
+  },
+  // parmi les oiseaux
+  proche: {
+    calme: [['arriere', 13], ['travelling', 11], ['face', 9], ['dedans', 9], ['dessous', 10]],
+    faucon: [['arriere', 7], ['face', 5], ['dessous', 6]],
+    coucher: [['arriere', 11], ['travelling', 9], ['plongeon', 11]],
+    champs: [['herbe', 12], ['champ', 10]],
+  },
+  // la forme du vol sur le paysage
+  dessus: {
+    calme: [['aplomb', 14], ['oblique', 12], ['remontee', 12], ['spirale', 13]],
+    faucon: [['aplomb', 8], ['oblique', 7]],
+    champs: [['aplomb', 12], ['champ', 10]],
+  },
+  // le prédateur ; sans chasse en cours, on suit sa proie
+  faucon: {
+    calme: [['arriere', 10], ['travelling', 9]],
+    faucon: [['epaule', 8], ['traque', 5], ['epaule', 6], ['attaque', 4], ['serre', 5]],
+  },
 };
+const FALCON_SHOTS = new Set(['epaule', 'traque', 'attaque', 'serre']);
+
+export const contextOf = (state) => (state.falcon.active ? 'faucon' : state.roost.on ? 'coucher' : state.day || 'calme');
 
 export function createMontage({ still = false } = {}) {
-  let context = '', index = 0, age = 0, name = '', length = 10, side = 1, count = 0;
+  let view = 'cinema', context = '', index = 0, age = 0, name = '', length = 10, side = 1, count = 0;
   const base = new THREE.Vector3(), aim = new THREE.Vector3(), velocity = new THREE.Vector3(1, 0, 0);
   const toSun = new THREE.Vector3(), across = new THREE.Vector3(), ahead = new THREE.Vector3();
   const look = new THREE.Vector3(), lookSpeed = new THREE.Vector3(), want = new THREE.Vector3();
 
-  const contextOf = (state) => (state.falcon.active ? 'faucon' : state.roost.on ? 'coucher' : state.day || 'calme');
   const above = (point, height) => { point.y = Math.max(point.y, groundAt(point.x, point.z) + height); return point; };
   // point défini par rapport à l'axe du couchant : back = dos au soleil couchant, side = sur le côté
   const fromSun = (out, centre, back, lateral, y) => out.copy(centre)
@@ -53,7 +84,8 @@ export function createMontage({ still = false } = {}) {
   };
 
   function cut(ctx) {
-    const [next, duration] = SEQUENCES[context][index % SEQUENCES[context].length];
+    const sequence = SCENARIOS[view][context] || SCENARIOS[view].calme;
+    const [next, duration] = sequence[index % sequence.length];
     index++;
     count++;
     name = next;
@@ -81,7 +113,7 @@ export function createMontage({ still = false } = {}) {
     // téléobjectif lointain : le vol comprimé en une seule masse sur le couchant
     longue({ focus, spread }, goal, t) {
       fromSun(goal.pos, base, 290 - t * 25, -40 + t * 55, 5);
-      above(goal.pos, 4);
+      above(goal.pos, 18); // au-dessus des arbres
       goal.fov = lens(goal.pos.distanceTo(focus), spread, 0.55, 13, 30);
       third(goal.target.copy(focus), goal.pos, goal.fov, 0.7);
     },
@@ -217,12 +249,115 @@ export function createMontage({ still = false } = {}) {
     },
   };
 
+  // le guetteur se tient sur l'eau peu profonde quand il le peut : aucun arbre devant lui
+  const stand = (pos) => {
+    const r = Math.hypot(pos.x, pos.z);
+    if (Math.hypot(base.x, base.z) < 200 && r > 140) pos.multiplyScalar(140 / r);
+    pos.y = Math.max(0, groundAt(pos.x, pos.z)) + 3.2;
+    return pos;
+  };
+
+  Object.assign(SHOTS, {
+    // le guetteur : debout sur la berge, dos à l'ombre, il suit le vol des yeux
+    guet({ focus, spread }, goal) {
+      fromSun(goal.pos, base, 110, 40, 0);
+      stand(goal.pos);
+      goal.fov = lens(goal.pos.distanceTo(focus), spread, 0.55, 36, 62);
+      third(goal.target.copy(focus), goal.pos, goal.fov, 0.8);
+    },
+    // aux jumelles : une partie du vol, qu'on fouille lentement
+    jumelles({ focus, spread }, goal, t) {
+      fromSun(goal.pos, base, 130, -65, 0);
+      stand(goal.pos);
+      goal.fov = lens(goal.pos.distanceTo(focus), spread * 0.6, 0.8, 14, 30);
+      goal.target.copy(focus).addScaledVector(velocity, spread * (0.5 - t));
+    },
+    // trois quarts arrière, on vole avec eux
+    arriere({ focus, spread }, goal, t) {
+      const angle = Math.atan2(velocity.z, velocity.x) + Math.PI - side * (0.75 - t * 0.3);
+      const r = spread * 0.9 + 18;
+      goal.pos.set(focus.x + Math.cos(angle) * r, focus.y + 3 + r * 0.1, focus.z + Math.sin(angle) * r);
+      above(goal.pos, 4);
+      goal.fov = 48;
+      goal.target.copy(focus);
+    },
+    // devant eux, à reculons
+    face({ focus, spread }, goal, t) {
+      across.crossVectors(velocity, UP).normalize();
+      goal.pos.copy(focus)
+        .addScaledVector(velocity, spread * 1.3 + 36 - t * 14)
+        .addScaledVector(across, side * 10);
+      goal.pos.y -= 3;
+      above(goal.pos, 3);
+      goal.fov = lens(goal.pos.distanceTo(focus), spread, 0.75, 30, 55);
+      goal.target.copy(focus);
+    },
+    // sous le vol, les silhouettes contre le ciel
+    dessous({ focus, spread }, goal, t) {
+      across.crossVectors(velocity, UP).normalize();
+      goal.pos.copy(focus)
+        .addScaledVector(across, side * (spread * 0.5 + 8))
+        .addScaledVector(velocity, spread * (0.3 - t * 0.6));
+      goal.pos.y -= spread * 0.8 + 12;
+      above(goal.pos, 2);
+      goal.fov = lens(goal.pos.distanceTo(focus), spread, 0.7, 42, 72);
+      goal.target.copy(focus);
+    },
+    // à la verticale, le paysage tourne sous le vol
+    aplomb({ focus, spread }, goal, t) {
+      const h = clamp(spread * 2.4 + 34, 70, 220), angle = count + side * t * 0.6;
+      goal.pos.set(focus.x + Math.cos(angle) * h * 0.14, focus.y + h, focus.z + Math.sin(angle) * h * 0.14);
+      goal.fov = 44;
+      goal.target.copy(focus);
+    },
+    // en oblique face au couchant : le lac renvoie la lumière sous les oiseaux
+    oblique({ focus, spread }, goal, t) {
+      fromSun(goal.pos, focus, spread * 2 + 85 - t * 20, side * (t - 0.5) * 30, focus.y + spread + 35);
+      goal.fov = 42;
+      goal.target.copy(focus);
+    },
+    // grue : on quitte la hauteur du vol, sa forme se révèle
+    remontee({ focus, spread }, goal, t) {
+      across.crossVectors(velocity, UP).normalize();
+      goal.pos.copy(focus).addScaledVector(across, side * (spread * 1.4 + 32));
+      goal.pos.y += 6 + smooth(t) * (spread * 2 + 70);
+      above(goal.pos, 6);
+      goal.fov = 46;
+      goal.target.copy(focus);
+    },
+    // à l'épaule du faucon ; en piqué la caméra passe au-dessus, le champ s'ouvre avec la vitesse
+    epaule({ state }, goal) {
+      const v = state.falcon.vel, s = Math.hypot(...v) || 1;
+      want.set(v[0], 0, v[2]).normalize();
+      across.crossVectors(want, UP).multiplyScalar(side);
+      goal.target.fromArray(state.falcon.pos);
+      // de trois quarts : dans l'axe de la queue il ne serait qu'un point
+      goal.pos.copy(goal.target).addScaledVector(want, -8).addScaledVector(across, 6);
+      goal.pos.y += 4 - (v[1] / s) * 4;
+      above(goal.pos, 3);
+      goal.fov = 32 + clamp((s - 20) * 0.5, 0, 10);
+    },
+    // téléobjectif de profil, à sa hauteur
+    serre({ state }, goal, t) {
+      const f = state.falcon;
+      want.set(f.vel[0], 0, f.vel[2]).normalize();
+      across.crossVectors(want, UP).multiplyScalar(side);
+      goal.target.fromArray(f.pos);
+      goal.pos.copy(goal.target).addScaledVector(across, 20).addScaledVector(want, 6 - t * 12);
+      goal.pos.y += 1;
+      above(goal.pos, 3);
+      goal.fov = 19;
+    },
+  });
+
   // ces plans suivent leur sujet à l'image près ; les autres avec un léger retard d'opérateur
-  const TIGHT = new Set(['dedans', 'traque', 'attaque', 'ouverture', 'plongeon', 'survol']);
+  const TIGHT = new Set(['dedans', 'face', 'epaule', 'traque', 'attaque', 'serre', 'ouverture', 'plongeon', 'survol']);
 
   return {
     get shot() { return name; },
-    reset() { context = ''; name = ''; },
+    reset(next) { view = next; context = ''; name = ''; },
+    // passe au plan suivant sans attendre
+    skip() { age = length; },
     // renvoie vrai à la première image d'un nouveau plan
     update(dt, ctx, goal) {
       const { state } = ctx;
@@ -237,14 +372,13 @@ export function createMontage({ still = false } = {}) {
         index = 0;
         cut(ctx);
         fresh = true;
-      } else if (age >= length) {
+      } else if (age >= length || (!state.falcon.active && FALCON_SHOTS.has(name))) {
         cut(ctx);
         fresh = true;
       }
       if (!still) age += dt;
       const t = clamp(age / length, 0, 1);
-      // le faucon disparu avant la coupe : on reste sur le vol
-      SHOTS[!state.falcon.active && (name === 'traque' || name === 'attaque') ? 'panique' : name](ctx, goal, t);
+      SHOTS[name](ctx, goal, t);
 
       if (!TIGHT.has(name)) {
         aim.copy(goal.target);
@@ -253,7 +387,7 @@ export function createMontage({ still = false } = {}) {
         lookSpeed.addScaledVector(want.copy(aim).sub(look).multiplyScalar(k * k).addScaledVector(lookSpeed, -2 * k), Math.min(dt, 0.05));
         look.addScaledVector(lookSpeed, Math.min(dt, 0.05));
         goal.target.copy(look);
-        if (!['plongeon', 'herbe', 'champ'].includes(name)) clearSight(goal.pos, ctx.focus);
+        if (!['herbe', 'champ'].includes(name)) clearSight(goal.pos, ctx.focus);
       }
       return fresh;
     },

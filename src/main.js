@@ -3,6 +3,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createFalcon } from './falcon.js';
 import { createDirector } from './director.js';
 import { createRide } from './ride.js';
+import { createLight } from './light.js';
+import { contextOf } from './cinema.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -91,6 +93,15 @@ const gradePass = new ShaderPass({
     uVignette: { value: 0.42 },
     uDusk: { value: 0 },
     uFade: { value: 1 },
+    uExposure: { value: 1 },
+    uTint: { value: new THREE.Vector3(1, 1, 1) },
+    uShadows: { value: new THREE.Vector3() },
+    uContrast: { value: 1 },
+    uSaturation: { value: 1 },
+    uSun: { value: new THREE.Vector2(0.5, 0.5) },
+    uVeil: { value: 0 },
+    uAspect: { value: 1 },
+    uRolloff: { value: 0 },
     uGrain: { value: reducedMotion ? 0.012 : 0.028 },
   },
   vertexShader: `
@@ -107,6 +118,15 @@ const gradePass = new ShaderPass({
     uniform float uDusk;
     uniform float uFade;
     uniform float uGrain;
+    uniform float uExposure;
+    uniform vec3 uTint;
+    uniform vec3 uShadows;
+    uniform float uContrast;
+    uniform float uSaturation;
+    uniform vec2 uSun;
+    uniform float uVeil;
+    uniform float uAspect;
+    uniform float uRolloff;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     void main() {
@@ -116,7 +136,19 @@ const gradePass = new ShaderPass({
       float grain = (hash(vUv * vec2(1920.0, 1080.0) + uTime) - 0.5) * uGrain;
       // la nuit tombe à mesure que les oiseaux se posent
       vec3 night = mix(vec3(1.0), vec3(0.32, 0.36, 0.58), uDusk);
-      gl_FragColor = vec4(texel.rgb * night * vig * uFade + grain, texel.a);
+      vec3 col = texel.rgb * uExposure * uTint;
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = max(mix(vec3(luma), col, uSaturation), 0.0);
+      col = 0.18 * pow(col / 0.18, vec3(uContrast));
+      col += uShadows * (1.0 - smoothstep(0.0, 0.3, luma));
+      float bright = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      float excess = max(bright - 0.4, 0.0);
+      col *= (bright - excess + excess / (1.0 + uRolloff * excess)) / max(bright, 1e-4);
+      // le soleil dans l'objectif : voile chaud et trait horizontal
+      vec2 d = (vUv - uSun) * vec2(uAspect, 1.0);
+      float flare = exp(-dot(d, d) * 3.5) + 0.35 * exp(-abs(d.x) * 2.2 - d.y * d.y * 1400.0);
+      col += vec3(1.0, 0.52, 0.24) * flare * uVeil;
+      gl_FragColor = vec4(col * night * vig * uFade + grain, texel.a);
     }
   `,
 });
@@ -235,9 +267,9 @@ function rebuild() {
 }
 
 let wingPhase = 0;
-const ride = createRide(camera);
+const ride = createRide(camera, { still: reducedMotion });
+const light = createLight(camera, gradePass.uniforms, bloom);
 const director = createDirector(camera, controls, { still: reducedMotion });
-const look = new THREE.Vector2();
 
 function setView() {
   if (ui.view !== 'oiseau') ride.leave();
@@ -533,10 +565,12 @@ renderer.setAnimationLoop((now) => {
   gradePass.uniforms.uDusk.value += (dusk - gradePass.uniforms.uDusk.value) * Math.min(1, dt * 0.8);
   gradePass.uniforms.uFade.value = director.fade;
   if (ui.view === 'oiseau') {
-    ride.update(dt, renderState, pointerInside ? pointerNdc : look.set(0, 0));
+    const steering = pointerInside && performance.now() - pointerMovedAt < 2500;
+    ride.update(dt, renderState, steering ? pointerNdc : null);
   } else {
     controls.update();
   }
+  light.update(real, contextOf(renderState), director.shot);
   world.update(camera, birdUniforms.uTime.value);
   gradePass.uniforms.uTime.value = birdUniforms.uTime.value;
   composer.render();
@@ -601,6 +635,7 @@ window.murmuration = {
   },
   get roost() { return { ...renderState.roost, dusk: gradePass.uniforms.uDusk.value }; },
   get shot() { return director.shot; },
+  nextShot: () => director.next(),
   get camera() {
     return { x: camera.position.x, y: camera.position.y, z: camera.position.z };
   },

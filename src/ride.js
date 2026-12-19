@@ -1,12 +1,16 @@
 import * as THREE from 'three';
+import { SUN_DIR } from './world.js';
 
 // Vue « Être un oiseau » : la caméra est à la place des yeux d'un étourneau, s'incline
 // avec lui, et la souris fait tourner la tête.
 const EYE = 0.3; // m devant le centre de l'oiseau : son propre corps reste derrière
 const UP = new THREE.Vector3(0, 1, 0);
+// le regard suit un petit scénario : [durée, lacet, tangage] ; lacet null = vers le couchant
+const GAZE = [[7, 0, 0], [4, 0.9, 0], [6, null, 0.06], [4, 0, -0.45], [4, -1.0, 0.15], [3, 0, 0]];
 
-export function createRide(camera) {
+export function createRide(camera, { still = false } = {}) {
   let bird = -1;
+  let beat = 0, age = 0;
   let roll = 0, yaw = 0, pitch = 0;
   const heading = new THREE.Vector3(), velocity = new THREE.Vector3(), position = new THREE.Vector3();
 
@@ -31,7 +35,7 @@ export function createRide(camera) {
       if (next >= 0) bird = next;
       heading.set(0, 0, 0);
     },
-    update(dt, state, look) {
+    update(dt, state, look) { // look nul : la souris est au repos, le scénario reprend
       if (bird < 0 || bird >= state.n) {
         bird = -1;
         // juste après un redémarrage, les positions ne sont pas encore arrivées
@@ -53,8 +57,21 @@ export function createRide(camera) {
         position.y = Math.max(position.y, 2);
         roll *= 1 - Math.min(1, dt * 3);
       }
-      yaw += (-look.x * 1.5 - yaw) * Math.min(1, dt * 4);
-      pitch += (look.y * 0.8 - pitch) * Math.min(1, dt * 4);
+      if (!still) age += dt;
+      if (age > GAZE[beat][0]) {
+        age = 0;
+        beat = (beat + 1) % GAZE.length;
+        if (beat === 0) this.swap(state); // nouveau tour : on coupe vers un autre oiseau
+      }
+      let [, turn, tilt] = GAZE[beat];
+      if (turn === null) {
+        const sun = Math.atan2(-SUN_DIR.x, -SUN_DIR.z) - Math.atan2(-heading.x, -heading.z);
+        turn = THREE.MathUtils.clamp(Math.atan2(Math.sin(sun), Math.cos(sun)), -1.8, 1.8);
+      }
+      if (look) { turn = -look.x * 1.5; tilt = look.y * 0.8; }
+      const ease = Math.min(1, dt * (look ? 4 : 1.4));
+      yaw += (turn - yaw) * ease;
+      pitch += (tilt - pitch) * ease;
       camera.position.copy(position);
       camera.lookAt(velocity.copy(position).add(heading));
       camera.rotateOnWorldAxis(UP, yaw);
