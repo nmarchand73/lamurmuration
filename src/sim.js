@@ -171,6 +171,8 @@ export class Flock {
       }
     }
 
+    const sep = p.separationWeight * p.separationGain;
+    const noise = p.noiseWeight * p.noiseGain;
     let fx = 0, fy = 0, fz = 0;
     if (count > 0) {
       const inv = 1 / count;
@@ -180,17 +182,17 @@ export class Flock {
       const coh = centrality > p.criticalCentrality ? centrality : centrality * 0.28;
       const cl = Math.hypot(cx, cy, cz) || 1;
       const al = Math.hypot(ax, ay, az) || 1;
-      fx = p.separationWeight * sx * inv * 3 + p.cohesionWeight * coh * (cx / cl);
-      fy = p.separationWeight * sy * inv * 3 + p.cohesionWeight * coh * p.flatten * (cy / cl);
-      fz = p.separationWeight * sz * inv * 3 + p.cohesionWeight * coh * (cz / cl);
+      fx = sep * sx * inv + p.cohesionWeight * coh * (cx / cl);
+      fy = sep * sy * inv + p.cohesionWeight * coh * p.flatten * (cy / cl);
+      fz = sep * sz * inv + p.cohesionWeight * coh * (cz / cl);
       const s = Math.hypot(vel[i * 3], vel[i * 3 + 1], vel[i * 3 + 2]) || 1;
       fx += p.alignWeight * (ax / al - vel[i * 3] / s);
       fy += p.alignWeight * (ay / al - vel[i * 3 + 1] / s);
       fz += p.alignWeight * (az / al - vel[i * 3 + 2] / s);
     }
-    force[i * 3] = fx + p.noiseWeight * (this.rand() * 2 - 1) * 5;
-    force[i * 3 + 1] = fy + p.noiseWeight * (this.rand() * 2 - 1) * 5;
-    force[i * 3 + 2] = fz + p.noiseWeight * (this.rand() * 2 - 1) * 5;
+    force[i * 3] = fx + noise * (this.rand() * 2 - 1);
+    force[i * 3 + 1] = fy + noise * (this.rand() * 2 - 1);
+    force[i * 3 + 2] = fz + noise * (this.rand() * 2 - 1);
   }
 
   centroid() {

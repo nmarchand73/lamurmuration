@@ -20,6 +20,8 @@ export const PARAMS = {
   // réglage
   roostRadius: 96, // m (150 dans l'article ; assez large pour laisser le vol se tordre)
   separationWeight: 1, // N
+  separationGain: 3, // la séparation effective vaut separationWeight × separationGain
+  noiseGain: 5, // le bruit effectif vaut noiseWeight × noiseGain
   rollInRate: 10, // 1/s
   rollOutRate: 4, // 1/s
   maxRoll: 75, // degrés
