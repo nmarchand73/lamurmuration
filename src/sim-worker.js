@@ -29,7 +29,7 @@ function postState(doMeasure) {
     meanVelocity: flock.meanVelocity(),
     shape: flock.shape,
     day: flock.dayPhase(),
-    roost: { on: flock.roost !== null, flying: flock.flying, landed: flock.landed },
+    roost: { on: flock.roost !== null, angle: flock.roost?.angle, flying: flock.flying, landed: flock.landed },
     metrics: doMeasure ? measure(flock) : null,
   }, [pos.buffer, vel.buffer, roll.buffer, agit.buffer]);
 }

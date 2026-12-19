@@ -90,6 +90,7 @@ const gradePass = new ShaderPass({
     uTime: { value: 0 },
     uVignette: { value: 0.42 },
     uDusk: { value: 0 },
+    uFade: { value: 1 },
     uGrain: { value: reducedMotion ? 0.012 : 0.028 },
   },
   vertexShader: `
@@ -104,6 +105,7 @@ const gradePass = new ShaderPass({
     uniform float uTime;
     uniform float uVignette;
     uniform float uDusk;
+    uniform float uFade;
     uniform float uGrain;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -114,7 +116,7 @@ const gradePass = new ShaderPass({
       float grain = (hash(vUv * vec2(1920.0, 1080.0) + uTime) - 0.5) * uGrain;
       // la nuit tombe à mesure que les oiseaux se posent
       vec3 night = mix(vec3(1.0), vec3(0.32, 0.36, 0.58), uDusk);
-      gl_FragColor = vec4(texel.rgb * night * vig + grain, texel.a);
+      gl_FragColor = vec4(texel.rgb * night * vig * uFade + grain, texel.a);
     }
   `,
 });
@@ -130,6 +132,7 @@ const renderState = {
   falcon: { active: false, pos: [0, 0, 0], vel: [0, 0, 0], t: 0 },
   centroid: [0, PARAMS.roostHeight, 0],
   meanVelocity: [1, 0, 0],
+  day: null,
   metrics: null,
   roost: { on: false, flying: 0, landed: 0 },
 };
@@ -152,6 +155,7 @@ function applyState(state) {
   renderState.agit = state.agit;
   renderState.falcon = state.falcon;
   renderState.roost = state.roost;
+  renderState.day = state.day;
   showDay(state.day);
   renderState.centroid = state.centroid;
   renderState.meanVelocity = state.meanVelocity;
@@ -220,7 +224,8 @@ function rebuild() {
       agit: flock.agit,
       falcon: flock.falcon,
       centroid: flock.centroid(),
-      roost: { on: flock.roost !== null, flying: flock.flying, landed: flock.landed },
+      roost: { on: flock.roost !== null, angle: flock.roost?.angle, flying: flock.flying, landed: flock.landed },
+      day: flock.dayPhase(),
       meanVelocity: flock.meanVelocity(),
       metrics: null,
     });
@@ -237,6 +242,7 @@ const look = new THREE.Vector2();
 function setView() {
   if (ui.view !== 'oiseau') ride.leave();
   director.setView(ui.view);
+  document.body.classList.toggle('cine', ui.view === 'cinema'); // format large
 }
 
 rebuild();
@@ -469,7 +475,8 @@ renderer.setAnimationLoop((now) => {
         agit: flock.agit,
         falcon: flock.falcon,
         centroid: flock.centroid(),
-        roost: { on: flock.roost !== null, flying: flock.flying, landed: flock.landed },
+        roost: { on: flock.roost !== null, angle: flock.roost?.angle, flying: flock.flying, landed: flock.landed },
+        day: flock.dayPhase(),
         meanVelocity: flock.meanVelocity(),
         metrics: measureDue ? measure(flock) : null,
       });
@@ -524,6 +531,7 @@ renderer.setAnimationLoop((now) => {
   // en journée il ne fait pas nuit noire : l'aube se lève à mesure que les vagues partent
   const dusk = (renderState.roost.landed / renderState.n || 0) * (dayStep ? 0.25 : 1);
   gradePass.uniforms.uDusk.value += (dusk - gradePass.uniforms.uDusk.value) * Math.min(1, dt * 0.8);
+  gradePass.uniforms.uFade.value = director.fade;
   if (ui.view === 'oiseau') {
     ride.update(dt, renderState, pointerInside ? pointerNdc : look.set(0, 0));
   } else {

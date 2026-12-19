@@ -2,12 +2,10 @@
 // « Oiseau » est à part (ride.js).
 import * as THREE from 'three';
 import { groundAt } from './terrain.js';
+import { createMontage } from './cinema.js';
 
 const BLEND = 1.6; // s, passage d'une vue à l'autre
-const SHOT = 10; // s par plan en vue Cinéma
 const SHORE_LIMIT = 100; // l'observateur au sol reste sur l'eau du lac, hors des roseaux
-const SHOTS = ['large', 'flanc', 'passage', 'survol', 'dessous', 'orbite'];
-const FIELD_SHOTS = ['champ', 'orbite', 'champ', 'survol']; // quand les oiseaux sont au sol
 
 const clamp = THREE.MathUtils.clamp;
 const ease = (t) => t * t * (3 - 2 * t);
@@ -18,11 +16,12 @@ export function createDirector(camera, controls, { still = false } = {}) {
   let taken = false; // l'utilisateur a pris la main : on suit sans recadrer
   let blend = 1;
   let heading = 0, spread = 30, fov = 48;
-  let shot = -1, shotAge = 0, shotName = '', shotDay = null;
+  const montage = createMontage({ still });
+  let dark = 0; // 1 → 0 : ouverture au noir de la séquence
   let chasing = false;
 
   const focus = new THREE.Vector3(), speed = new THREE.Vector3(), previous = new THREE.Vector3();
-  const stand = new THREE.Vector3(), standGoal = new THREE.Vector3(), anchor = new THREE.Vector3();
+  const stand = new THREE.Vector3(), standGoal = new THREE.Vector3();
   const offset = new THREE.Vector3(), wanted = new THREE.Vector3();
   const goal = { pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 48 };
   const from = { pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 48 };
@@ -92,62 +91,6 @@ export function createDirector(camera, controls, { still = false } = {}) {
     goal.fov = Math.max(48, fit(goal.pos.distanceTo(focus), 1.8));
   }
 
-  function nextShot(state) {
-    const list = state.day === 'champs' ? FIELD_SHOTS : SHOTS;
-    shot++;
-    shotName = list[shot % list.length];
-    shotAge = 0;
-    shotDay = state.day;
-    taken = false;
-    const side = shot % 2 ? 1 : -1;
-    if (shotName === 'large') onGround(polar(heading + side * 1.9, 115, 0, anchor), 5);
-    if (shotName === 'passage') {
-      // posée devant le vol, qui passe au-dessus d'elle
-      polar(heading + side * 0.35, 55, 0, anchor);
-      anchor.y = Math.max(groundAt(anchor.x, anchor.z) + 3, focus.y - 20);
-    }
-    if (shotName === 'champ') onGround(polar(heading + side * 2.4, 24, 0, anchor), 3);
-  }
-
-  function cinemaShot(dt, state) {
-    // une nouvelle étape de la journée change de plan, sans attendre
-    if (shot < 0 || shotAge > SHOT || (state.day !== shotDay && shotAge > 2)) nextShot(state);
-    if (!still) shotAge += dt;
-    const t = shotAge;
-    const side = shot % 2 ? 1 : -1;
-    goal.target.copy(focus);
-    switch (shotName) {
-      case 'large': // plan d'ensemble au ras du sol, lent zoom avant
-        goal.pos.copy(anchor);
-        goal.target.y -= Math.min(16, Math.max(0, focus.y - anchor.y) * 0.35);
-        goal.fov = fit(anchor.distanceTo(focus), 1.7) - t * 0.5;
-        break;
-      case 'flanc': // travelling latéral, qui glisse de l'arrière vers l'avant
-        polar(heading + side * (2.2 - t * 0.09), spread + 24, 3, goal.pos);
-        goal.fov = 46;
-        break;
-      case 'passage':
-        goal.pos.copy(anchor);
-        goal.fov = 58;
-        break;
-      case 'survol': // derrière et au-dessus, en redescendant
-        polar(heading + Math.PI + side * 0.35, spread + 30, 34 - t * 2.2, goal.pos);
-        goal.fov = 50;
-        break;
-      case 'dessous': // contre-plongée sous le vol
-        onGround(polar(heading + side * (1.4 + t * 0.03), spread * 0.6 + 8, 0, goal.pos), 3);
-        goal.fov = 62;
-        break;
-      case 'champ':
-        goal.pos.copy(anchor);
-        goal.fov = 44 - t * 0.8;
-        break;
-      default: // orbite
-        polar(heading + side * (1 + t * 0.07), spread + 45, 12, goal.pos);
-        goal.fov = 46;
-    }
-  }
-
   function falconShot(dt, falcon) {
     const v = falcon.vel, s = Math.hypot(...v) || 1;
     // en piqué la caméra passe au-dessus
@@ -183,7 +126,8 @@ export function createDirector(camera, controls, { still = false } = {}) {
 
   return {
     focus,
-    get shot() { return view === 'cinema' ? shotName : view; },
+    get shot() { return view === 'cinema' ? montage.shot : view; },
+    get fade() { return 1 - dark; },
     reset(point) {
       focus.fromArray(point);
       previous.copy(focus);
@@ -196,11 +140,13 @@ export function createDirector(camera, controls, { still = false } = {}) {
       from.target.copy(controls.target);
       from.fov = camera.fov;
       // la vue subjective coupe net, les autres glissent
-      blend = next === 'oiseau' || view === 'oiseau' || still ? 1 : 0;
+      // le Cinéma s'ouvre au noir, la vue subjective coupe net, les autres glissent
+      blend = next === 'oiseau' || next === 'cinema' || view === 'oiseau' || still ? 1 : 0;
+      dark = next === 'cinema' && !still ? 1 : 0;
       view = next;
       taken = false;
       chasing = false;
-      shot = -1;
+      montage.reset();
       offset.copy(camera.position).sub(focus);
       controls.enabled = view !== 'oiseau';
       camera.near = view === 'oiseau' ? 0.15 : 0.4;
@@ -209,6 +155,7 @@ export function createDirector(camera, controls, { still = false } = {}) {
     },
     update(dt, state, { tracking, paused }) {
       dt = Math.min(dt, 0.05);
+      dark = Math.max(0, dark - dt / 1.6);
       if (tracking) {
         follow(dt, state);
         measureSpread(dt, state);
@@ -217,7 +164,12 @@ export function createDirector(camera, controls, { still = false } = {}) {
       const falcon = view === 'faucon' && state.falcon.active;
       if (chasing && !falcon) { blend = 0; from.pos.copy(camera.position); from.target.copy(controls.target); from.fov = camera.fov; offset.copy(camera.position).sub(focus); }
       if (falcon) falconShot(dt, state.falcon);
-      else if (view === 'cinema') cinemaShot(paused ? 0 : dt, state);
+      else if (view === 'cinema') {
+        if (montage.update(paused ? 0 : dt, { state, focus, spread }, goal)) {
+          fov = goal.fov; // une coupe est franche
+          taken = false;
+        }
+      }
       else if (view === 'sol') groundShot(dt);
       else freeShot(dt);
       chasing = falcon;
@@ -230,9 +182,7 @@ export function createDirector(camera, controls, { still = false } = {}) {
       // la caméra ne passe pas sous les collines
       camera.position.y = Math.max(camera.position.y, groundAt(camera.position.x, camera.position.z) + 2.5);
       controls.target.lerpVectors(from.target, goal.target, k);
-      // un changement de plan coupe net ; dans un plan, le zoom reste doux
-      const zoom = view === 'cinema' && shotAge <= dt ? goal.fov : fov + (goal.fov - fov) * rate(dt, 1.5);
-      fov = zoom;
+      fov += (goal.fov - fov) * rate(dt, view === 'cinema' ? 4 : 1.5);
       camera.fov = from.fov + (fov - from.fov) * k;
       camera.updateProjectionMatrix();
     },

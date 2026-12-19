@@ -177,3 +177,20 @@ body.ui-hidden #hud {
 @media (prefers-reduced-motion: reduce) {
   .group, .panel, #hud { backdrop-filter: none; }
 }
+
+/* vue Cinéma : format large 2,39:1 */
+body::before, body::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #000;
+  pointer-events: none;
+  z-index: 1;
+  transition: height 0.8s ease;
+}
+body::before { top: 0; }
+body::after { bottom: 0; }
+body.cine::before, body.cine::after { height: max(0px, calc((100vh - 100vw / 2.39) / 2)); }
+.brand, .dock, .panel, #hud { z-index: 2; }
