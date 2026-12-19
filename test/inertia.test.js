@@ -34,3 +34,6 @@ test("avec l'inertie, un virage lancé par 10 oiseaux fait tourner le vol", () =
   const turned = peak.filter((a) => a > Math.PI / 6).length / (n - 10);
   assert.ok(turned > 0.9, `seulement ${Math.round(turned * 100)} % des oiseaux ont tourné de plus de 30°`);
 });
+
+// le navigateur allonge le pas jusqu'à 1/30 s quand le calcul ne suit pas
+test("avec l'inertie, le vol reste cohérent au plus grand pas de temps", (t) => checkBehaviour(t, 2000, { params, dt: 1 / 30 }));

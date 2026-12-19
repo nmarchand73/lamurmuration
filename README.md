@@ -52,6 +52,10 @@ Commandes : souris pour tourner et zoomer, survol du vol pour écarter les oisea
 
 La case **Inertie** ajoute une inertie de virage, d'après Attanasi 2014. Elle est décochée par défaut. Cochée, un virage lancé par 10 oiseaux se propage à environ 10 à 15 m/s (10 à 20 m/s observés). En contrepartie : l'onde s'atténue dans les grands vols, l'alignement monte à 1,00, le vol s'aplatit beaucoup (vers 1 : 10 : 12 à 2 000 oiseaux) et les oiseaux ne s'inclinent pas quand l'inertie les fait tourner. L'échange réciproque entre voisins est une adaptation propre à ce projet.
 
+À un pas de 50 ms, l'inertie disloque le vol : le pas est donc limité à 33 ms sur cette branche.
+
+**Limite connue, aussi présente sur `main` :** à 16 000 oiseaux, un pas de 33 ms coûte environ 21 ms de calcul, contre 10 à 12 ms pour un pas de 17 ms. Après un à-coup, la simulation peut rester à 30 pas par seconde (images à 60/s, temps réel respecté).
+
 ## Mesures
 
 À 16 000 oiseaux dans Chrome sur un Mac M5 : 60 images/s et 60 pas de simulation par seconde, en temps réel. Le calcul reste donc sur CPU, dans un worker.

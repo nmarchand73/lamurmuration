@@ -129,7 +129,7 @@ let workerBusy = false;
 let pendingTime = 0; // temps simulé pas encore envoyé au calcul
 let measureDue = false; // les mesures coûtent cher : une fois par seconde
 // au-delà, la simulation ralentit plutôt que de devenir instable
-const MAX_STEP = 1 / 20;
+const MAX_STEP = 1 / 30; // à 50 ms, inertie de virage activée, le vol se disloque
 const follow = new THREE.Vector3();
 const identity = new THREE.Matrix4();
 const lead = new THREE.Vector3();
