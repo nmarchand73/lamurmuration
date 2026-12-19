@@ -27,6 +27,7 @@ npm install
 npm run dev       # puis ouvrir l'adresse affichée (http://localhost:5173 par défaut)
 npm run metrics   # mesures hors écran : npm run metrics -- 2000 60
 npm test          # comportement du vol à 2 000 et 16 000 oiseaux
+npm run waves     # vitesse des ondes : npm run waves -- <oiseaux> <initiateurs> <tirage>
 npm run smoketest # parcours UI Playwright (demande `npx playwright install`)
 ```
 
@@ -42,7 +43,8 @@ Commandes : souris pour tourner et zoomer, survol du vol pour écarter les oisea
 - dortoir d'environ 96 m au lieu de 150 m, avec une dérive lente et une force de virage plus forte ;
 - cohésion verticale renforcée (`flatten`) et vitesses de roulis choisies à la main ;
 - le voisinage reste une grille spatiale CPU, déportée dans un worker plutôt qu'en compute shader ;
-- la vitesse de propagation des ondes n'est pas mesurée ;
+- **un virage ne se propage pas** : des initiateurs qui tournent de 90° ne sont pas suivis (écart médian d'environ 10° près d'eux, presque nul au loin dans les grands vols), alors qu'on observe une propagation à 10 à 20 m/s avec très peu d'atténuation ;
+- l'onde d'alarme atteint tout le vol à environ 16 à 36 m/s, mais elle vient d'une règle de contagion écrite dans le code, pas des interactions de vol ;
 - le vol s'allonge trop (environ 1 : 2,5 : 11 après 30 s, pour 1 : 2,8 : 5,6 observé) ; baisser la cohésion à 0,7 et renforcer le rappel au dortoir le réduit sans le résoudre, au prix d'un écart à l'article ;
 - un faucon finit par alarmer presque tout le vol ; rien n'a été lu qui permette de dire si c'est réaliste.
 

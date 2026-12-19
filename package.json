@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "metrics": "node scripts/metrics.js",
+    "waves": "node scripts/waves.js",
     "test": "node --test test/*.test.js",
     "smoketest": "playwright test"
   },
