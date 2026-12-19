@@ -50,6 +50,8 @@ Caméra : chaque vue déroule son propre scénario (`src/cinema.js`), qui change
 | Oiseau | les yeux d'un étourneau (`src/ride.js`) | devant, le voisin, le couchant, le sol, puis un autre oiseau |
 | Cinéma | montage de documentaire en 2,39:1, ouvert au noir | tous, avec contre-jour, longues focales et coupes franches |
 
+Au champ, les plans sont ancrés sur la pâture (sans arbres) : d'abord la pose, vue depuis le fond du champ, puis le ras de l'herbe et le champ entier.
+
 Lumière (`src/light.js`) : l'étalonnage dépend du moment (heure dorée, chasse froide, embrasement du coucher, aube, plein jour), du plan et de l'angle avec le soleil. À contre-jour les hautes lumières sont retenues et le soleil laisse un voile dans l'objectif ; soleil dans le dos, les couleurs du paysage sont pleines.
 
 ## Inertie de virage (expérimentale)

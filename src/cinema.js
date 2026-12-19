@@ -2,7 +2,7 @@
 // animalier : contre-jour face au couchant, focales longues pour densifier le vol, grands angles
 // pour y entrer, vol au tiers supérieur, coupes motivées (faucon, coucher, étapes de la journée).
 import * as THREE from 'three';
-import { groundAt } from './terrain.js';
+import { groundAt, FIELDS } from './terrain.js';
 import { shoreRadius } from './shore.js';
 import { SUN_DIR } from './world.js';
 
@@ -20,7 +20,7 @@ const SCENARIOS = {
     coucher: [['coucher', 14], ['longue', 9], ['plongeon', 11]],
     aube: [['depart', 12], ['travelling', 9], ['longue', 10]],
     aller: [['travelling', 10], ['dedans', 8], ['survol', 11], ['passage', 10]],
-    champs: [['herbe', 9], ['champ', 11], ['herbe', 8], ['survol', 9]],
+    champs: [['pose', 20], ['herbe', 9], ['champ', 11], ['herbe', 8], ['survol', 9]],
     retour: [['survol', 10], ['travelling', 9], ['passage', 10], ['longue', 10]],
     soir: [['longue', 11], ['travelling', 9], ['ouverture', 12], ['zenith', 9], ['reflet', 11]],
   },
@@ -30,14 +30,14 @@ const SCENARIOS = {
     faucon: [['guet', 7], ['jumelles', 6], ['zenith', 6]],
     coucher: [['coucher', 15], ['plongeon', 12], ['reflet', 10]],
     aube: [['depart', 14], ['guet', 12]],
-    champs: [['herbe', 11], ['champ', 13]],
+    champs: [['pose', 20], ['herbe', 11], ['champ', 13]],
   },
   // parmi les oiseaux
   proche: {
     calme: [['arriere', 13], ['travelling', 11], ['face', 9], ['dedans', 9], ['dessous', 10]],
     faucon: [['arriere', 7], ['face', 5], ['dessous', 6]],
     coucher: [['arriere', 11], ['travelling', 9], ['plongeon', 11]],
-    champs: [['herbe', 12], ['champ', 10]],
+    champs: [['pose', 20], ['herbe', 12], ['champ', 10]],
   },
   // la forme du vol sur le paysage
   dessus: {
@@ -99,6 +99,9 @@ export function createMontage({ still = false } = {}) {
     toSun.set(SUN_DIR.x, 0, SUN_DIR.z).normalize();
     across.crossVectors(toSun, UP).multiplyScalar(side);
   }
+
+  const fieldNear = (p) => FIELDS.reduce((best, f) => (
+    Math.hypot(p.x - f[0], p.z - f[1]) < Math.hypot(p.x - best[0], p.z - best[1]) ? f : best));
 
   // chaque plan écrit goal.pos, goal.target et goal.fov
   const SHOTS = {
@@ -187,17 +190,33 @@ export function createMontage({ still = false } = {}) {
       goal.fov = lens(goal.pos.distanceTo(focus), spread, 0.6, 36, 66);
       third(goal.target.copy(focus), goal.pos, goal.fov, 1 - t * 0.5);
     },
+    // la pose : depuis le fond du champ, on les voit arriver, descendre et toucher l'herbe
+    pose({ focus, spread }, goal) {
+      const [fx, fz] = fieldNear(focus);
+      want.set(fx, 0, fz).normalize(); // le vol arrive du lac
+      across.crossVectors(want, UP).multiplyScalar(side);
+      goal.pos.set(fx, 0, fz).addScaledVector(want, 45).addScaledVector(across, 14);
+      above(goal.pos, 3);
+      const ground = groundAt(fx, fz);
+      goal.target.copy(focus);
+      goal.target.y = ground + Math.max(0, focus.y - ground) * 0.55; // le sol reste dans le cadre
+      goal.fov = lens(goal.pos.distanceTo(focus), spread, 0.6, 34, 52);
+    },
     // au champ, à hauteur d'oiseau, longue focale
     herbe({ focus }, goal, t) {
-      goal.pos.set(base.x + Math.cos(count) * 16 + t * side * 6, 0, base.z + Math.sin(count) * 16);
+      const [fx, fz] = fieldNear(focus);
+      want.set(fx, 0, fz).normalize();
+      across.crossVectors(want, UP).multiplyScalar(side);
+      goal.pos.copy(base).addScaledVector(want, 18).addScaledVector(across, t * 6);
       goal.pos.y = groundAt(goal.pos.x, goal.pos.z) + 0.8;
       goal.fov = 24 - t * 3;
       goal.target.copy(focus);
       goal.target.y = groundAt(focus.x, focus.z) + 0.6;
     },
-    // le champ entier, en lente élévation
+    // le champ entier, en lente élévation ; la pâture est sans arbres, on y reste
     champ({ focus }, goal, t) {
-      goal.pos.set(base.x + Math.cos(count * 2) * 55, 0, base.z + Math.sin(count * 2) * 55);
+      const [fx, fz] = fieldNear(focus);
+      goal.pos.set(fx + Math.cos(count * 2) * 55, 0, fz + Math.sin(count * 2) * 55);
       goal.pos.y = groundAt(goal.pos.x, goal.pos.z) + 3 + smooth(t) * 14;
       goal.fov = 40;
       goal.target.copy(focus);
@@ -351,7 +370,7 @@ export function createMontage({ still = false } = {}) {
   });
 
   // ces plans suivent leur sujet à l'image près ; les autres avec un léger retard d'opérateur
-  const TIGHT = new Set(['dedans', 'face', 'epaule', 'traque', 'attaque', 'serre', 'ouverture', 'plongeon', 'survol']);
+  const TIGHT = new Set(['dedans', 'face', 'epaule', 'traque', 'attaque', 'serre', 'ouverture', 'plongeon', 'survol', 'pose']);
 
   return {
     get shot() { return name; },
