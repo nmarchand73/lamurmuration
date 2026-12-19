@@ -54,7 +54,7 @@ La case **Inertie** ajoute une inertie de virage, d'après Attanasi 2014. Elle e
 
 À un pas de 50 ms, l'inertie disloque le vol : le pas est donc limité à 33 ms sur cette branche.
 
-**Limite connue, aussi présente sur `main` :** à 16 000 oiseaux, un pas de 33 ms coûte environ 21 ms de calcul, contre 10 à 12 ms pour un pas de 17 ms. Après un à-coup, la simulation peut rester à 30 pas par seconde (images à 60/s, temps réel respecté).
+Au-delà de 1/60 s de pas, un tiers des oiseaux au plus revoit ses voisins à chaque pas : le coût d'un pas reste stable, mais le temps de réaction dépasse les 50 ms de l'article.
 
 ## Mesures
 
