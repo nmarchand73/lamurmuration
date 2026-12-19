@@ -43,7 +43,7 @@ Commandes : souris pour tourner et zoomer, survol du vol pour écarter les oisea
 - cohésion verticale renforcée (`flatten`) et vitesses de roulis choisies à la main ;
 - le voisinage reste une grille spatiale CPU, déportée dans un worker plutôt qu'en compute shader ;
 - la vitesse de propagation des ondes n'est pas mesurée ;
-- le vol s'allonge trop (jusqu'à environ 1 : 3 : 14 pour 1 : 2,8 : 5,6 observé) ;
+- le vol s'allonge trop (environ 1 : 2,5 : 11 après 30 s, pour 1 : 2,8 : 5,6 observé) ; baisser la cohésion à 0,7 et renforcer le rappel au dortoir le réduit sans le résoudre, au prix d'un écart à l'article ;
 - un faucon finit par alarmer presque tout le vol ; rien n'a été lu qui permette de dire si c'est réaliste.
 
 ## Mesures

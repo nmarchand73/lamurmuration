@@ -62,7 +62,7 @@ export class Flock {
       this.pos[i * 3] = (this.rand() - 0.5) * side * 2.8;
       this.pos[i * 3 + 1] = params.roostHeight + (this.rand() - 0.5) * side * 0.85;
       this.pos[i * 3 + 2] = -40 + (this.rand() - 0.5) * side * 1.8;
-      this.cruise[i] = params.cruiseSpeed * (0.94 + this.rand() * 0.12);
+      this.cruise[i] = params.cruiseSpeed * (1 + (this.rand() - 0.5) * params.cruiseSpread);
       this.vel[i * 3] = this.cruise[i] + (this.rand() - 0.5);
       this.vel[i * 3 + 1] = (this.rand() - 0.5) * 0.5;
       this.vel[i * 3 + 2] = (this.rand() - 0.5) * 2;
@@ -343,7 +343,7 @@ export class Flock {
       const bdx = x - cx, bdy = y - cy, bdz = z - cz;
       const bd = Math.hypot(bdx, bdy, bdz);
       if (bd > bound) {
-        const pull = Math.min(0.18, (bd - bound) * 0.01);
+        const pull = Math.min(p.envelopeMax, (bd - bound) * p.envelopePull);
         fx -= (bdx / bd) * pull;
         fy -= (bdy / bd) * pull * 0.4;
         fz -= (bdz / bd) * pull;

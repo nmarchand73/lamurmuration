@@ -31,6 +31,9 @@ export const PARAMS = {
   alarmRadius: 12, // m
   spectacle: false, // formes chorégraphiées (ruban, vide, scission)
   speedScale: 1, // multiplicateur de la vitesse de croisière
+  cruiseSpread: 0.04, // écart des vitesses de croisière entre oiseaux (0,04 = ± 2 %)
+  envelopePull: 0.01, // N/m, rappel vers le centre pour les oiseaux égarés loin du vol
+  envelopeMax: 0.18, // N
   wind: 0.35, // intensité du vent (0 = calme)
   pointerRadius: 26, // m
   pointerStrength: 1.4, // N, écartement doux au passage du pointeur
