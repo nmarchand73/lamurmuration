@@ -27,30 +27,49 @@ export function noise2(x, z) {
   return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
 }
 
+// champs d'herbe rase où le vol va se nourrir, aplanis : [x, z]
+export const FIELDS = [[0.7, 1100], [2.0, 1350], [3.2, 950], [4.4, 1250], [5.6, 1500]]
+  .map(([a, r]) => [Math.cos(a) * r, Math.sin(a) * r]);
+export const FIELD_RADIUS = 75;
+
 export function terrainHeight(x, z) {
+  for (const [fx, fz] of FIELDS) {
+    const d = Math.hypot(x - fx, z - fz);
+    if (d < FIELD_RADIUS * 3) {
+      // un fond de vallée : les pâtures sont en bas
+      const level = Math.min(16, relief(fx, fz));
+      return level + (relief(x, z) - level) * smooth(FIELD_RADIUS, FIELD_RADIUS * 3, d);
+    }
+  }
+  return relief(x, z);
+}
+
+function relief(x, z) {
   const dist = Math.hypot(x, z);
   const angle = Math.atan2(z, x);
   const inland = dist - shoreRadius(angle);
   if (inland <= 0) return 0.07;
 
   const rolling = noise2(x * 0.012, z * 0.012) * 3.4 + noise2(x * 0.035, z * 0.035) * 1.1;
-  let relief = 0;
+  let bumps = 0;
   for (const [a, r, height, width] of HILLS) {
     const d2 = (x - Math.cos(a) * r) ** 2 + (z - Math.sin(a) * r) ** 2;
-    relief += height * Math.exp(-d2 / (width * width));
+    bumps += height * Math.exp(-d2 / (width * width));
   }
   // crêtes et ravines : les buttes ne sont pas des cloches lisses
-  relief *= 0.72 + 0.38 * noise2(x * 0.018, z * 0.018) + 0.18 * noise2(x * 0.05, z * 0.05);
+  bumps *= 0.72 + 0.38 * noise2(x * 0.018, z * 0.018) + 0.18 * noise2(x * 0.05, z * 0.05);
 
   const gap = 0.12 + 0.88 * smooth(0.25, 0.9, Math.abs(Math.atan2(Math.sin(angle - SUN_ANGLE), Math.cos(angle - SUN_ANGLE))));
   const ridge = noise2(x * 0.0045 + 7, z * 0.0045) * 100 + noise2(x * 0.013, z * 0.013) * 36;
-  relief += smooth(520, 900, dist) * (18 + ridge) * gap;
+  bumps += smooth(520, 900, dist) * (18 + ridge) * gap * (1 - 0.5 * smooth(950, 1300, dist));
+  // arrière-pays traversé par le voyage : vallées larges et croupes
+  bumps += smooth(950, 1300, dist) * Math.max(0, noise2(x * 0.0032 + 3, z * 0.0032) - 0.3) * 120;
 
-  return 0.07 + Math.min(1, inland / 90) * (0.7 + rolling) + relief * smooth(0, 70, inland);
+  return 0.07 + Math.min(1, inland / 90) * (0.7 + rolling) + bumps * smooth(0, 70, inland);
 }
 
 // grille de hauteurs pour la simulation : des dizaines de milliers de lectures par pas
-const CELL = 8, HALF = 1200, SIDE = (HALF * 2) / CELL + 1;
+const CELL = 10, HALF = 2400, SIDE = (HALF * 2) / CELL + 1;
 let grid = null;
 
 export function groundAt(x, z) {

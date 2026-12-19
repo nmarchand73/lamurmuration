@@ -1,7 +1,7 @@
 // Simulation CPU d'une murmuration. Aucun import de three : testable avec Node.
 // Repère : y vers le haut, unités SI.
 import { shoreRadius } from './shore.js';
-import { groundAt, HILLS } from './terrain.js';
+import { groundAt, FIELDS, FIELD_RADIUS } from './terrain.js';
 
 const G = 9.81;
 const K = 16; // taille maximale d'une liste de voisins
@@ -54,9 +54,8 @@ export class Flock {
     this.time = 0;
     this.roostX = 0;
     this.roostZ = 0;
-    this.excursion = null; // { start, angle } : sortie vers les collines en cours
-    this.nextTour = params.tourDelay;
-    this.tours = 0;
+    this.day = null; // journée en cours : { time, bands, home }
+    this.group = new Uint8Array(n); // bande à laquelle l'oiseau appartient
     this.windPhase = this.rand() * Math.PI * 2;
     this.shape = 'drift';
     this.shapeT = 0;
@@ -219,21 +218,23 @@ export class Flock {
   // centre de ceux qui sont encore en l'air ; une fois tous posés, la roselière
   centroid() {
     let x = 0, y = 0, z = 0, count = 0;
+    const lead = this.day && this.day.bands.some((b) => b.phase !== 'rentrée') ? 0 : -1;
     for (let i = 0; i < this.n; i++) {
-      if (this.state[i] === 2) continue;
+      if (this.state[i] === 2 || (lead >= 0 && this.group[i] !== lead)) continue;
       x += this.pos[i * 3];
       y += this.pos[i * 3 + 1];
       z += this.pos[i * 3 + 2];
       count++;
     }
     if (count) return [x / count, y / count, z / count];
+    if (this.day) return [this.perch[0], 8, this.perch[2]];
     const a = this.roost.angle, r = shoreRadius(a) - 12;
     return [Math.cos(a) * r, 20, Math.sin(a) * r]; // un peu haut : le ciel reste dans le cadre
   }
 
   // Le soir venu, le vol se vide par paquets vers un coin de la roselière, côté le plus proche.
   startRoost() {
-    if (this.roost) return;
+    if (this.roost || this.day) return;
     const [x, , z] = this.centroid();
     this.roost = { angle: Math.hypot(x, z) > 5 ? Math.atan2(z, x) : -Math.PI / 2, next: 0, batches: 0 };
     this.falcon.active = false;
@@ -317,47 +318,162 @@ export class Flock {
     }
   }
 
-  // Excursion : le vol reçoit un cap commun vers une colline, la dépasse, puis rentre au lac.
-  // Le même cap pour tous : un rappel propre à chaque oiseau couperait le vol en deux.
-  startTour() {
-    if (this.roost || this.excursion || !this.p.tourPeriod) return;
-    // la première vers la colline la plus proche du vol, puis de proche en proche autour du lac
-    if (!this.tours) {
-      const [x, , z] = this.centroid();
-      const here = Math.atan2(z, x);
-      const gap = ([a]) => Math.abs(Math.atan2(Math.sin(a - here), Math.cos(a - here)));
-      this.tourHill = HILLS.indexOf(HILLS.reduce((best, hill) => (gap(hill) < gap(best) ? hill : best)));
-    } else {
-      this.tourHill = (this.tourHill + 2) % HILLS.length;
+  // Une journée : nuit dans les roseaux, départ à l'aube par vagues dans toutes les directions,
+  // nourrissage dans les champs, retour, murmuration commune puis coucher.
+  startDay() {
+    const { n, p, group, state, pos, perch } = this;
+    this.roost = null;
+    this.falcon.active = false;
+    const count = Math.min(p.dayWaves, FIELDS.length);
+    const bands = Array.from({ length: count }, (_, g) => {
+      const [fx, fz] = FIELDS[g];
+      return { field: [fx, fz], angle: Math.atan2(fz, fx), leaves: 4 + g * p.dayWaveGap, phase: 'dort', since: 0, scroll: 0 };
+    });
+    // chaque bande dort dans la roselière du côté de son champ
+    for (let i = 0; i < n; i++) {
+      const g = i % count;
+      const a = bands[g].angle + (this.rand() - 0.5) * 0.22;
+      const r = shoreRadius(a) - 4 - this.rand() * 22;
+      group[i] = g;
+      perch[i * 3] = Math.cos(a) * r;
+      perch[i * 3 + 1] = 1 + this.rand() * 5;
+      perch[i * 3 + 2] = Math.sin(a) * r;
+      state[i] = 2;
+      pos.set([perch[i * 3], -50, perch[i * 3 + 2]], i * 3);
+      this.alarm[i] = 0;
+      this.roll[i] = 0;
+      this.bank[i] = 0;
     }
-    this.tours++;
-    const [angle, radius] = HILLS[this.tourHill];
-    const reach = radius + this.p.tourBeyond; // viser au-delà de la crête pour la franchir
-    this.excursion = { start: this.time, back: false, x: Math.cos(angle) * reach, z: Math.sin(angle) * reach };
-    this.nextTour = this.time + this.p.tourPeriod;
+    this.flying = 0;
+    this.landed = n;
+    this.day = { time: 0, bands, home: 0 };
   }
 
-  // cap de l'excursion en cours, depuis le centre du vol ; null sinon
-  steerTour(cx, cz) {
-    if (this.time >= this.nextTour && !this.falcon.active) this.startTour();
-    const trip = this.excursion;
-    if (!trip) return null;
-    const age = this.time - trip.start;
-    if (!trip.back && (Math.hypot(trip.x - cx, trip.z - cz) < 60 || age > this.p.tourDuration * 0.55)) trip.back = true;
-    const dx = (trip.back ? this.roostX : trip.x) - cx;
-    const dz = (trip.back ? this.roostZ : trip.z) - cz;
-    const d = Math.hypot(dx, dz) || 1;
-    if (this.roost || (trip.back && (d < 60 || age > this.p.tourDuration))) {
-      this.excursion = null;
-      return null;
+  // l'étape racontée à l'écran
+  dayPhase() {
+    if (!this.day) return null;
+    const phases = this.day.bands.map((b) => b.phase);
+    if (phases.every((ph) => ph === 'rentrée')) return 'soir';
+    if (phases.includes('retour')) return 'retour';
+    if (phases.includes('dort') || phases.every((ph) => ph === 'dort' || ph === 'aller')) return 'aube';
+    return phases.includes('champs') ? 'champs' : 'aller';
+  }
+
+  stepDay(dt) {
+    const { day, n, p, group, state, pos, vel, perch } = this;
+    if (!day) return;
+    day.time += dt;
+    const sums = day.bands.map(() => [0, 0, 0]);
+    for (let i = 0; i < n; i++) {
+      if (state[i] === 2) continue;
+      const sum = sums[group[i]];
+      sum[0] += pos[i * 3];
+      sum[1] += pos[i * 3 + 2];
+      sum[2]++;
     }
-    // le cap demandé ne s'écarte que peu de la route actuelle : le vol tourne d'un seul bloc
-    const heading = Math.atan2(this.meanVz, this.meanVx);
-    const want = Math.atan2(dz, dx);
-    let turn = Math.atan2(Math.sin(want - heading), Math.cos(want - heading));
-    if (Math.abs(turn) > 2.4) turn = Math.abs(turn); // demi-tour : tout le monde du même côté
-    const course = heading + Math.max(-0.7, Math.min(0.7, turn));
-    return [Math.cos(course), Math.sin(course)];
+
+    day.bands.forEach((band, g) => {
+      const [sx, sz, count] = sums[g];
+      const age = day.time - band.since;
+      const go = (phase) => { band.phase = phase; band.since = day.time; };
+      if (band.phase === 'dort' && day.time >= band.leaves) {
+        go('aller');
+        for (let i = 0; i < n; i++) {
+          if (group[i] !== g) continue;
+          state[i] = 0;
+          pos.set(perch.subarray(i * 3, i * 3 + 3), i * 3);
+          vel.set([Math.cos(band.angle) * 10, 2 + this.rand() * 3, Math.sin(band.angle) * 10], i * 3);
+        }
+      } else if (band.phase === 'aller' && count
+        && (Math.hypot(sx / count - band.field[0], sz / count - band.field[1]) < 110 || age > 200)) {
+        go('champs');
+        for (let i = 0; i < n; i++) {
+          if (group[i] !== g) continue;
+          const a = this.rand() * Math.PI * 2, r = Math.sqrt(this.rand()) * FIELD_RADIUS * 0.45;
+          perch[i * 3] = band.field[0] + Math.cos(a) * r;
+          perch[i * 3 + 2] = band.field[1] + Math.sin(a) * r;
+          state[i] = 3;
+          this.diveAge[i] = 0;
+          this.nbCount[i] = 0;
+          this.alarm[i] = 0;
+        }
+      } else if (band.phase === 'champs' && age > p.dayFeed) {
+        go('retour');
+        for (let i = 0; i < n; i++) {
+          if (group[i] !== g) continue;
+          state[i] = 0;
+          const a = band.angle + Math.PI + (this.rand() - 0.5) * 0.6;
+          vel.set([Math.cos(a) * 7, 3 + this.rand() * 3, Math.sin(a) * 7], i * 3);
+        }
+      } else if (band.phase === 'retour' && count && (Math.hypot(sx / count, sz / count) < 130 || age > 220)) {
+        go('rentrée');
+      }
+      if (band.phase === 'champs') band.scroll += dt * 0.9;
+    });
+
+    let flying = 0, asleep = 0;
+    for (let i = 0; i < n; i++) {
+      if (state[i] === 3) this.stepGround(i, dt);
+      if (state[i] === 0) flying++;
+      else if (state[i] === 2) asleep++;
+    }
+    this.flying = flying;
+    this.landed = asleep;
+
+    if (day.bands.every((b) => b.phase === 'rentrée')) {
+      day.home += dt;
+      if (day.home > p.dayShow) {
+        this.day = null;
+        group.fill(0);
+        this.startRoost();
+      }
+    }
+  }
+
+  // Au sol : on se pose, on fouille l'herbe en avançant, et ceux de l'arrière repassent devant.
+  stepGround(i, dt) {
+    const { pos, vel, perch } = this;
+    const band = this.day.bands[this.group[i]];
+    const i3 = i * 3;
+    const hx = Math.cos(band.angle), hz = Math.sin(band.angle);
+    // le front avance, puis revient, pour que la troupe reste dans le champ
+    const front = 30 - Math.abs((band.scroll % 120) - 60);
+    let dx = perch[i3] - pos[i3], dz = perch[i3 + 2] - pos[i3 + 2];
+    let flat = Math.hypot(dx, dz);
+    const floor = groundAt(pos[i3], pos[i3 + 2]) + 0.12;
+    if (flat < 1.5 && pos[i3 + 1] - floor < 1) {
+      const along = (pos[i3] - band.field[0]) * hx + (pos[i3 + 2] - band.field[1]) * hz;
+      const rising = (band.scroll % 120) >= 60;
+      if ((rising ? along < front - 24 : along > front + 24) && this.rand() < dt * 0.5) {
+        const jump = (rising ? 1 : -1) * (30 + this.rand() * 16);
+        perch[i3] += hx * jump;
+        perch[i3 + 2] += hz * jump;
+      } else if (this.rand() < dt * 0.6) {
+        perch[i3] += (this.rand() - 0.5) * 2;
+        perch[i3 + 2] += (this.rand() - 0.5) * 2;
+      }
+      // à pied : lent, l'oiseau garde son cap
+      const heading = Math.atan2(vel[i3 + 2], vel[i3]) + (this.rand() - 0.5) * dt * 6;
+      vel[i3] = Math.cos(heading) * 0.4;
+      vel[i3 + 1] = 0;
+      vel[i3 + 2] = Math.sin(heading) * 0.4;
+      pos[i3] += dx * Math.min(1, dt);
+      pos[i3 + 1] = floor;
+      pos[i3 + 2] += dz * Math.min(1, dt);
+      return;
+    }
+    const height = Math.min(30, flat * 0.3);
+    const dy = floor + height - pos[i3 + 1];
+    const d = Math.hypot(dx, dy, dz) || 1;
+    const speed = Math.max(3, Math.min(13, Math.hypot(flat, pos[i3 + 1] - floor) * 0.8));
+    const ease = Math.min(1, dt * 2.5);
+    vel[i3] += ((dx / d) * speed - vel[i3]) * ease;
+    vel[i3 + 1] += ((dy / d) * speed - vel[i3 + 1]) * ease;
+    vel[i3 + 2] += ((dz / d) * speed - vel[i3 + 2]) * ease;
+    pos[i3] += vel[i3] * dt;
+    pos[i3 + 2] += vel[i3 + 2] * dt;
+    pos[i3 + 1] = Math.max(groundAt(pos[i3], pos[i3 + 2]) + 0.12, pos[i3 + 1] + vel[i3 + 1] * dt);
+    this.bank[i] *= 1 - ease;
   }
 
   meanVelocity() {
@@ -385,7 +501,8 @@ export class Flock {
   // Chasse : le faucon pique sur un oiseau du bord, le dépasse, remonte puis recommence.
   // Stratégie choisie pour ce projet, sans observations à l'appui. Aucun oiseau n'est capturé.
   attack() {
-    if (this.roost) return; // à la tombée du soir, plus de chasse
+    // à la tombée du soir, plus de chasse ; en journée, seulement une fois le vol rassemblé
+    if (this.roost || (this.day && this.dayPhase() !== 'soir')) return;
     const c = this.centroid();
     const f = this.falcon;
     const a = this.rand() * Math.PI * 2;
@@ -393,8 +510,6 @@ export class Flock {
     f.pos = [c[0] + Math.cos(a) * 40, c[1] + this.p.falconHeight + 5, c[2] + Math.sin(a) * 40];
     f.vel = [-Math.cos(a) * 20, 0, -Math.sin(a) * 20];
     f.t = this.p.huntTime;
-    // le vol a besoin de se reformer autour du dortoir avant la prochaine excursion
-    this.nextTour = Math.max(this.nextTour, this.time + this.p.huntTime + 90);
     f.active = true;
     f.passes = 0;
     f.bank = 0;
@@ -583,6 +698,7 @@ export class Flock {
     this.stepFalcon(dt);
     this.stepWaves(dt);
     this.stepRoost(dt);
+    this.stepDay(dt);
     this.buildGrid();
     const maxRoll = (p.maxRoll * Math.PI) / 180;
     const wander = p.roostWander || 0;
@@ -594,21 +710,37 @@ export class Flock {
     const speedScale = p.speedScale || 1;
     const pointer = this.pointer;
 
-    let cx = 0, cy = 0, cz = 0, mvx = 0, mvz = 0;
-    const state = this.state;
+    // centre et cap moyen, par bande (une seule hors journée)
+    const state = this.state, group = this.group, day = this.day;
+    const sums = Array.from({ length: day ? day.bands.length : 1 }, () => new Float64Array(6));
     for (let i = 0; i < n; i++) {
       if (state[i] !== 0) continue;
-      cx += pos[i * 3];
-      cy += pos[i * 3 + 1];
-      cz += pos[i * 3 + 2];
-      mvx += vel[i * 3];
-      mvz += vel[i * 3 + 2];
+      const sum = sums[group[i]];
+      sum[0] += pos[i * 3];
+      sum[1] += pos[i * 3 + 1];
+      sum[2] += pos[i * 3 + 2];
+      sum[3] += vel[i * 3];
+      sum[4] += vel[i * 3 + 2];
+      sum[5]++;
     }
-    const count = this.flying || 1;
-    cx /= count; cy /= count; cz /= count;
-    this.meanVx = mvx / count;
-    this.meanVz = mvz / count;
-    const course = this.steerTour(cx, cz);
+    const flocks = sums.map(([x, y, z, vx, vz, count], g) => {
+      const c = count || 1;
+      const band = day?.bands[g];
+      const target = band?.phase === 'aller' ? band.field : band?.phase === 'retour' ? [this.roostX, this.roostZ] : null;
+      const flock = { x: x / c, y: y / c, z: z / c, heading: Math.atan2(vz, vx), target, course: null };
+      if (target) {
+        // le cap demandé ne s'écarte que peu de la route actuelle : la bande tourne d'un bloc
+        let turn = Math.atan2(target[1] - flock.z, target[0] - flock.x) - flock.heading;
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+        if (Math.abs(turn) > 2.4) turn = Math.abs(turn);
+        const course = flock.heading + Math.max(-0.8, Math.min(0.8, turn));
+        flock.course = [Math.cos(course), Math.sin(course)];
+      }
+      return flock;
+    });
+    let cx = flocks[0].x, cy = flocks[0].y, cz = flocks[0].z;
+    this.meanVx = sums[0][3] / (sums[0][5] || 1);
+    this.meanVz = sums[0][4] / (sums[0][5] || 1);
 
     if (p.spectacle) {
       this.shapeT += dt;
@@ -656,8 +788,16 @@ export class Flock {
 
       let fx = force[i3], fy = force[i3 + 1], fz = force[i3 + 2];
 
-      // retour à la vitesse de croisière
-      const cruise = this.cruise[i] * speedScale;
+      const band = flocks[group[i]];
+      let course = band.course;
+      // un traînard vise lui-même la destination
+      if (course && (x - band.x) ** 2 + (z - band.z) ** 2 > 90 * 90) {
+        const tx = band.target[0] - x, tz = band.target[1] - z, d = Math.hypot(tx, tz) || 1;
+        course = [tx / d, tz / d];
+      }
+
+      // retour à la vitesse de croisière, plus vive en trajet
+      const cruise = course ? this.cruise[i] * (p.travelSpeed / p.cruiseSpeed) : this.cruise[i] * speedScale;
       const sc = (p.mass / p.speedTau) * (cruise - speed);
       fx += sc * fwx; fy += sc * fwy; fz += sc * fwz;
 
@@ -672,7 +812,7 @@ export class Flock {
       if (course) {
         const side = course[1] * fwx - course[0] * fwz; // >0 : le cap est à droite
         const ahead = course[0] * fwx + course[1] * fwz;
-        const turn = p.tourForce * (ahead > 0 ? side : Math.sign(side) || 1) * 1.4;
+        const turn = p.travelForce * (ahead > 0 ? side : Math.sign(side) || 1);
         fx += turn * -fwz;
         fz += turn * fwx;
       } else if (hr > p.roostRadius) {
@@ -694,6 +834,7 @@ export class Flock {
       fy -= vy * p.mass * 1.35; // vol quasi horizontal
 
       // enveloppe douce, plus lâche pour laisser rubans et scissions
+      cx = band.x; cy = band.y; cz = band.z;
       const bdx = x - cx, bdy = y - cy, bdz = z - cz;
       const bd = Math.hypot(bdx, bdy, bdz);
       if (bd > bound) {
@@ -784,7 +925,7 @@ export class Flock {
       vz += azz * dt;
 
       const ns = Math.hypot(vx, vy, vz) || 1e-3;
-      const minS = 6 * speedScale, maxS = 16 * speedScale;
+      const minS = 6 * speedScale, maxS = course ? p.travelSpeed + 4 : 16 * speedScale;
       const clamped = Math.max(minS, Math.min(maxS, ns));
       const k = clamped / ns;
       vel[i3] = vx * k;

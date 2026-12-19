@@ -59,10 +59,11 @@ export const PARAMS = {
   pointerRadius: 26, // m
   pointerStrength: 1.4, // N, écartement doux au passage du pointeur
   roostWander: 34, // m, dérive lente du dortoir
-  // survol des collines : réglages du projet, pas des observations
-  tourBeyond: 70, // m visés au-delà de la colline
-  tourForce: 0.12, // N, force qui fait virer vers ce point
-  tourDelay: 60, // s avant la première
-  tourPeriod: 180, // s entre deux départs
-  tourDuration: 120, // s au plus, aller et retour
+  // journée complète, en accéléré (schéma documenté, durées et distances réduites : voir README)
+  dayWaves: 5, // vagues de départ à l'aube, chacune vers son champ
+  dayWaveGap: 9, // s entre deux vagues
+  dayFeed: 45, // s au champ
+  dayShow: 45, // s de murmuration une fois tout le monde rentré
+  travelSpeed: 17, // m/s en trajet (environ 19 m/s mesurés au radar au départ du dortoir)
+  travelForce: 0.17, // N, force qui fait virer vers la destination
 };

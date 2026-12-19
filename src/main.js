@@ -154,6 +154,7 @@ function applyState(state) {
   renderState.agit = state.agit;
   renderState.falcon = state.falcon;
   renderState.roost = state.roost;
+  showDay(state.day);
   renderState.centroid = state.centroid;
   renderState.meanVelocity = state.meanVelocity;
   if (state.metrics) renderState.metrics = state.metrics;
@@ -255,11 +256,14 @@ function chaseFalcon(dt) {
   chasing = true;
 }
 
-const lift = () => (ui.view === 'sol' ? 24 : 0);
+// le vol a quitté le lac : la vue Sol le suit à terre, sans la contre-plongée du lac
+const away = () => Math.hypot(follow.x, follow.z) > 160;
+const lift = () => (ui.view === 'sol' && !away() ? 24 : 0);
 // vue Sol : la caméra reste sur l'eau, sinon elle finit dans les roseaux de la rive
 const SHORE_LIMIT = 100;
 function keepOffShore() {
-  if (ui.view !== 'sol') return;
+  // en voyage, la caméra accompagne le vol à terre
+  if (ui.view !== 'sol' || away()) return;
   const r = Math.hypot(camera.position.x, camera.position.z);
   if (r > SHORE_LIMIT) {
     camera.position.x *= SHORE_LIMIT / r;
@@ -368,9 +372,31 @@ settingsBtn.addEventListener('click', () => showSettings(panel.hidden));
 addEventListener('keydown', (e) => { if (e.code === 'Escape') showSettings(false); });
 // un clic dans la scène referme le panneau
 renderer.domElement.addEventListener('pointerdown', () => showSettings(false));
-document.getElementById('tour').addEventListener('click', () => {
-  if (worker) worker.postMessage({ type: 'tour' });
-  else flock.startTour();
+const DAY_STEPS = {
+  aube: 'À l’aube, le dortoir se vide par vagues',
+  aller: 'Vers les champs',
+  champs: 'Au champ : on fouille l’herbe, l’arrière passe devant',
+  retour: 'Retour au dortoir',
+  soir: 'Tous rentrés : la murmuration',
+};
+const subtitle = document.getElementById('subtitle');
+const dayBtn = document.getElementById('day');
+let dayStep = null;
+function showDay(step) {
+  if (step === dayStep) return;
+  dayStep = step;
+  subtitle.textContent = step ? DAY_STEPS[step] : 'Étourneaux au crépuscule';
+  roostBtn.disabled = Boolean(step);
+  falconBtn.disabled = Boolean(step) && step !== 'soir';
+  if (!step && renderState.roost.on) {
+    roostBtn.textContent = 'Nouvelle soirée';
+    falconBtn.disabled = true;
+  }
+}
+dayBtn.addEventListener('click', () => {
+  roostBtn.textContent = 'Coucher';
+  if (worker) worker.postMessage({ type: 'day' });
+  else flock.startDay();
 });
 roostBtn.addEventListener('click', () => {
   if (renderState.roost.on || roostBtn.textContent !== 'Coucher') {
@@ -586,10 +612,12 @@ renderer.setAnimationLoop((now) => {
   }
 
   chaseFalcon(dt);
+  if (ui.view === 'sol' && away()) camera.position.y = 0; // au ras du sol, voir ci-dessous
   // la caméra ne passe pas sous les collines
   camera.position.y = Math.max(camera.position.y, groundAt(camera.position.x, camera.position.z) + 4);
   camera.lookAt(controls.target);
-  const dusk = renderState.roost.landed / renderState.n || 0;
+  // en journée il ne fait pas nuit noire : l'aube se lève à mesure que les vagues partent
+  const dusk = (renderState.roost.landed / renderState.n || 0) * (dayStep ? 0.25 : 1);
   gradePass.uniforms.uDusk.value += (dusk - gradePass.uniforms.uDusk.value) * Math.min(1, dt * 0.8);
   if (ui.view === 'oiseau') {
     ride.update(dt, renderState, pointerInside ? pointerNdc : look.set(0, 0));

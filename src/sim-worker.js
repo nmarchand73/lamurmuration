@@ -28,6 +28,7 @@ function postState(doMeasure) {
     centroid: flock.centroid(),
     meanVelocity: flock.meanVelocity(),
     shape: flock.shape,
+    day: flock.dayPhase(),
     roost: { on: flock.roost !== null, flying: flock.flying, landed: flock.landed },
     metrics: doMeasure ? measure(flock) : null,
   }, [pos.buffer, vel.buffer, roll.buffer, agit.buffer]);
@@ -55,8 +56,11 @@ self.onmessage = (event) => {
         postState(false);
       }
       break;
-    case 'tour':
-      if (flock) flock.startTour();
+    case 'day':
+      if (flock) {
+        flock.startDay();
+        postState(false);
+      }
       break;
     case 'pointer':
       if (flock) flock.setPointer(msg.x, msg.y, msg.z, msg.active);

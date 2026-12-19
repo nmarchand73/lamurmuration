@@ -1,7 +1,7 @@
 // Arbres et buissons : quelques formes basses, répétées en bosquets.
 import * as THREE from 'three';
 import { shoreRadius } from './shore.js';
-import { noise2, terrainHeight } from './terrain.js';
+import { noise2, terrainHeight, FIELDS, FIELD_RADIUS } from './terrain.js';
 
 const vertexShader = /* glsl */ `
   varying vec3 vWorld;
@@ -142,50 +142,98 @@ function bush() {
 // teintes d'automne léger, propres à chaque pied
 const TINTS = [[1, 1, 1], [1.25, 1.05, 0.8], [0.8, 0.95, 0.9], [1.7, 1.05, 0.55], [0.9, 1.15, 0.85]];
 
-function plant(scene, material, geometry, count, rand, accept, size) {
-  const mesh = new THREE.InstancedMesh(geometry, material, count);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color();
-  let placed = 0;
-  for (let tries = 0; placed < count && tries < count * 40; tries++) {
-    const a = rand() * Math.PI * 2;
-    const inland = accept.from + rand() * rand() * accept.to;
-    const r = shoreRadius(a) + inland;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    const y = terrainHeight(x, z);
-    if (rand() > accept.chance(x, y, z)) continue;
-    const scale = size(rand);
-    p.set(x, y - 0.3, z);
-    s.set(scale * (0.8 + rand() * 0.4), scale * (0.8 + rand() * 0.45), scale * (0.8 + rand() * 0.4));
-    q.setFromAxisAngle(up, rand() * Math.PI * 2);
-    mesh.setMatrixAt(placed, m.compose(p, q, s));
-    mesh.setColorAt(placed, tint.setRGB(...TINTS[Math.floor(rand() * TINTS.length)]));
-    placed++;
-  }
-  mesh.count = placed;
-  mesh.frustumCulled = false;
-  scene.add(mesh);
+// formes simplifiées pour le lointain
+function farBroadleaf() {
+  return merge(clumps(rng(5), 4, 7, [2.1, 2], 2.4, [0.062, 0.085, 0.032]));
 }
 
+function farConifer() {
+  return merge([{ geo: new THREE.ConeGeometry(2.5, 11, 5, 1, true).translate(0, 6, 0), color: [0.034, 0.066, 0.044] }]);
+}
+
+const TILE = 400, REACH = 2400; // m : côté d'une tuile, rayon planté autour du lac
+const DETAIL = 550, VISIBLE = 2300; // m : arbres détaillés jusqu'ici, puis simplifiés, puis rien
+
+// place les pieds d'une espèce sur une tuile
+function scatterTile(rand, x0, z0, tries, chance, size) {
+  const spots = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let k = 0; k < tries; k++) {
+    const x = x0 + rand() * TILE, z = z0 + rand() * TILE;
+    const luck = rand();
+    const inland = Math.hypot(x, z) - shoreRadius(Math.atan2(z, x));
+    if (inland < 6 || FIELDS.some(([fx, fz]) => Math.hypot(x - fx, z - fz) < FIELD_RADIUS)) continue;
+    const odds = chance(x, z, inland);
+    if (luck > odds.first) continue;
+    const y = terrainHeight(x, z);
+    if (luck > odds.first * odds.height(y)) continue;
+    const scale = size(rand);
+    spots.push({
+      matrix: new THREE.Matrix4().compose(
+        new THREE.Vector3(x, y - 0.7, z),
+        new THREE.Quaternion().setFromAxisAngle(up, rand() * Math.PI * 2),
+        new THREE.Vector3(scale * (0.8 + rand() * 0.4), scale * (0.8 + rand() * 0.45), scale * (0.8 + rand() * 0.4)),
+      ),
+      tint: TINTS[Math.floor(rand() * TINTS.length)],
+    });
+  }
+  return spots;
+}
+
+function instances(scene, material, geometry, spots) {
+  const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
+  const tint = new THREE.Color();
+  spots.forEach((spot, i) => {
+    mesh.setMatrixAt(i, spot.matrix);
+    mesh.setColorAt(i, tint.setRGB(...spot.tint));
+  });
+  mesh.computeBoundingSphere(); // la tuile hors champ n'est pas dessinée
+  scene.add(mesh);
+  return mesh;
+}
+
+// Des bosquets sur tout le trajet du voyage, découpés en tuiles.
 export function createVegetation(scene, uniforms) {
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, vertexColors: true, side: THREE.DoubleSide });
-  const rand = rng(29);
-  // feuillus en bas, conifères sur les hauteurs, quelques arbres isolés dans les prés
-  plant(scene, material, broadleaf(), 1400, rand, {
-    from: 26, to: 620,
-    chance: (x, y, z) => (forestAt(x, z) + 0.02) * (1 - THREE.MathUtils.smoothstep(y, 22, 52)),
-  }, (r) => 0.7 + r() * 0.75);
-  plant(scene, material, conifer(), 2600, rand, {
-    from: 40, to: 800,
-    chance: (x, y, z) => forestAt(x, z) * (0.12 + 0.88 * THREE.MathUtils.smoothstep(y, 8, 34)) * (1 - THREE.MathUtils.smoothstep(y, 75, 105)),
-  }, (r) => 0.65 + r() * 0.7);
-  // forêts lointaines sur les montagnes, pour qu'elles ne soient pas nues
-  plant(scene, material, conifer(), 2000, rand, {
-    from: 380, to: 620,
-    chance: (x, y, z) => forestAt(x * 0.6, z * 0.6) * (1 - THREE.MathUtils.smoothstep(y, 95, 140)),
-  }, (r) => 1.1 + r() * 0.9);
-  plant(scene, material, bush(), 2200, rand, {
-    from: 6, to: 330,
-    chance: (x, y, z) => 0.15 + 0.85 * noise2(x * 0.03 + 11, z * 0.03) ** 2,
-  }, (r) => 0.6 + r() * 1.1);
+  const shapes = { broadleaf: broadleaf(), conifer: conifer(), bush: bush(), farBroadleaf: farBroadleaf(), farConifer: farConifer() };
+  const step = THREE.MathUtils.smoothstep;
+  const tiles = [];
+  for (let x0 = -REACH; x0 < REACH; x0 += TILE) {
+    for (let z0 = -REACH; z0 < REACH; z0 += TILE) {
+      const cx = x0 + TILE / 2, cz = z0 + TILE / 2;
+      if (Math.hypot(cx, cz) > REACH) continue;
+      const rand = rng(1 + ((x0 + REACH) / TILE) * 1009 + ((z0 + REACH) / TILE) * 9176);
+      // feuillus en bas, conifères sur les hauteurs, quelques arbres isolés dans les prés
+      const leafy = scatterTile(rand, x0, z0, 420, (x, z) => ({
+        first: forestAt(x, z) + 0.02, height: (y) => 1 - step(y, 22, 52),
+      }), (r) => 0.7 + r() * 0.75);
+      const firs = scatterTile(rand, x0, z0, 1100, (x, z) => ({
+        first: forestAt(x, z), height: (y) => (0.12 + 0.88 * step(y, 8, 34)) * (1 - step(y, 100, 150)),
+      }), (r) => 0.65 + r() * 0.8);
+      const bushes = scatterTile(rand, x0, z0, 260, (x, z, inland) => ({
+        first: (0.15 + 0.85 * noise2(x * 0.03 + 11, z * 0.03) ** 2) * (inland < 330 ? 1 : 0.3), height: () => 1,
+      }), (r) => 0.6 + r() * 1.1);
+      tiles.push({
+        x: cx, z: cz,
+        near: [
+          instances(scene, material, shapes.broadleaf, leafy),
+          instances(scene, material, shapes.conifer, firs),
+          instances(scene, material, shapes.bush, bushes),
+        ],
+        far: [
+          instances(scene, material, shapes.farBroadleaf, leafy),
+          instances(scene, material, shapes.farConifer, firs),
+        ],
+      });
+    }
+  }
+  return {
+    update(eye) {
+      for (const tile of tiles) {
+        const d = Math.hypot(tile.x - eye.x, tile.z - eye.z);
+        for (const mesh of tile.near) mesh.visible = d < DETAIL;
+        for (const mesh of tile.far) mesh.visible = d >= DETAIL && d < VISIBLE;
+      }
+    },
+  };
 }

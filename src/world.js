@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { shoreRadius } from './shore.js';
-import { noise2, terrainHeight } from './terrain.js';
+import { noise2, terrainHeight, FIELDS, FIELD_RADIUS } from './terrain.js';
 import { createVegetation, forestAt } from './vegetation.js';
 
 export const SUN_DIR = new THREE.Vector3(-0.72, 0.085, -0.42).normalize();
@@ -262,7 +262,8 @@ const terrainFragment = /* glsl */ `
     vec3 land = mix(meadow, straw, smoothstep(0.42, 0.62, patches + fine * 0.18));
     land = mix(land, heath, smoothstep(0.62, 0.78, noise(p * 0.014 + 17.0) + vWorld.y * 0.002));
     // sol sombre sous les bois, roche sur les pentes raides et les sommets
-    land = mix(land, grass * vec3(0.3, 0.38, 0.24), vForest * 0.85);
+    land = mix(land, grass * vec3(0.3, 0.38, 0.24), max(vForest, 0.0) * 0.85);
+    land = mix(land, grass * vec3(0.75, 1.05, 0.42), max(-vForest, 0.0));
     float slope = 1.0 - normalize(vNormal).y;
     float rock = smoothstep(0.14, 0.32, slope + fine * 0.08) + smoothstep(90.0, 150.0, vWorld.y + n * 20.0) * 0.8;
     land = mix(land, mud * vec3(1.15, 1.12, 1.15), clamp(rock, 0.0, 1.0));
@@ -394,8 +395,8 @@ function makeRng() {
 }
 
 function createTerrain() {
-  const rings = 150;
-  const segs = 320;
+  const rings = 260;
+  const segs = 440;
   const positions = [];
   const uvs = [];
   const indices = [];
@@ -405,12 +406,14 @@ function createTerrain() {
     for (let s = 0; s <= segs; s++) {
       const a = (s / segs) * Math.PI * 2;
       const inner = shoreRadius(a) - 1.5;
-      const rad = inner + (0.45 * t + 0.55 * t * t) * (1480 - inner);
+      const rad = inner + (0.45 * t + 0.55 * t * t) * (3600 - inner);
       const x = Math.cos(a) * rad;
       const z = Math.sin(a) * rad;
       positions.push(x, terrainHeight(x, z), z);
       uvs.push(s / segs, t);
-      forest.push(forestAt(x, z));
+      // −1 : champ d'herbe rase
+      const field = FIELDS.some(([fx, fz]) => Math.hypot(x - fx, z - fz) < FIELD_RADIUS);
+      forest.push(field ? -1 : forestAt(x, z));
     }
   }
   for (let r = 0; r < rings; r++) {
@@ -606,6 +609,7 @@ function makeSky(envMap, yaw) {
     }),
   );
   sky.frustumCulled = false;
+  sky.renderOrder = -1; // peint en premier : le relief lointain passe devant
   return { sky, uniforms };
 }
 
@@ -652,7 +656,7 @@ export async function createWorld(scene) {
     uHasEnv: { value: envMap ? 1 : 0 },
   };
   const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(2200, 2200, 96, 96),
+    new THREE.PlaneGeometry(9000, 9000, 96, 96),
     new THREE.ShaderMaterial({
       uniforms: waterUniforms,
       vertexShader: waterVertex,
@@ -777,7 +781,7 @@ export async function createWorld(scene) {
   });
   scene.add(tufts);
 
-  createVegetation(scene, {
+  const vegetation = createVegetation(scene, {
     uSunDir: { value: SUN_DIR.clone() },
     uFogColor: { value: FOG_COLOR.clone() },
     uFogDensity: { value: FOG_DENSITY },
@@ -797,6 +801,7 @@ export async function createWorld(scene) {
     water,
     update(camera, time) {
       sky.position.copy(camera.position);
+      vegetation.update(camera.position);
       if (skyUniforms.uTime) skyUniforms.uTime.value = time;
       waterUniforms.uTime.value = time;
       mistUniforms.uTime.value = time;

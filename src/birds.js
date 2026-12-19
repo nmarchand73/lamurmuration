@@ -104,12 +104,17 @@ const birdVertex = /* glsl */ `
     // la pointe suit le poignet avec retard : l'aile se courbe au lieu de pivoter d'un bloc
     float beat = mix(sin(phase - w * 1.1), 0.12, glide);
     float upstroke = mix(max(cos(phase - w), 0.0), 0.0, glide);
+    // au sol (vitesse de marche) : ailes repliées le long du corps
+    float walking = 1.0 - step(1.5, speed);
     float span = abs(position.x);
     vec3 local = position;
     local.y += w * span * beat * 1.0 * uFlap;
     // à la remontée, la main se replie vers l'arrière
     local.z -= w * w * span * upstroke * 0.4 * uFlap;
     local.x *= 1.0 - w * w * upstroke * 0.16 * uFlap;
+    if (walking > 0.5 && w > 0.0) {
+      local = vec3(position.x * 0.18, position.y + 0.012 * w, position.z - 0.055 * w);
+    }
 
     float dist = length(cameraPosition - iPos);
     float scale = uScale * mix(1.05, 1.85, smoothstep(18.0, 90.0, dist));
