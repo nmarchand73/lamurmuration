@@ -13,9 +13,10 @@ export function createBirdGeometry() {
   };
 
   // corps : anneaux hexagonaux [z, rayon, hauteur] ; wing = -1 marque le bec
+  // formes et couleurs calées sur des photos : corps dodu, queue courte et carrée
   const rings = [
-    [0.128, 0.007, 0.006, -1], [0.105, 0.021, 0.008, 0], [0.072, 0.027, 0.008, 0],
-    [0.02, 0.037, 0, 0], [-0.045, 0.027, 0.002, 0], [-0.092, 0.011, 0.006, 0],
+    [0.128, 0.007, 0.006, -1], [0.104, 0.022, 0.009, 0], [0.07, 0.03, 0.008, 0],
+    [0.018, 0.038, -0.001, 0], [-0.045, 0.032, 0.001, 0], [-0.09, 0.013, 0.006, 0],
   ];
   const sides = 6;
   const ids = rings.map(([z, r, y, wing]) => Array.from({ length: sides }, (_, k) => {
@@ -32,7 +33,7 @@ export function createBirdGeometry() {
   for (let k = 0; k < sides; k++) index.push(beak, ids[0][k], ids[0][(k + 1) % sides]);
 
   const up = [0, 1, 0];
-  const tail = [[-0.012, -0.085], [0.012, -0.085], [0.03, -0.146], [0, -0.136], [-0.03, -0.146]]
+  const tail = [[-0.014, -0.082], [0.014, -0.082], [0.027, -0.132], [0, -0.128], [-0.027, -0.132]]
     .map(([x, z]) => vertex([x, 0.006, z], up, 0));
   index.push(tail[0], tail[1], tail[3], tail[1], tail[2], tail[3], tail[0], tail[3], tail[4]);
 
@@ -40,11 +41,11 @@ export function createBirdGeometry() {
   // Cinq stations suffisent à l'arrondir ; chaque sommet se paie 16 000 fois.
   const stations = [
     [0.02, 0.066, -0.068], [0.072, 0.053, -0.066], [0.128, 0.027, -0.054],
-    [0.175, -0.012, -0.055], [0.218, -0.068, -0.07],
+    [0.175, -0.008, -0.056], [0.214, -0.05, -0.069],
   ];
   for (const s of [-1, 1]) {
     const wing = stations.map(([x, front, back]) => {
-      const w = 0.2 + 0.8 * (x / 0.218);
+      const w = 0.2 + 0.8 * (x / 0.214);
       return [vertex([s * x, 0.008, front], up, w), vertex([s * x, 0.006, back], up, w)];
     });
     for (let i = 0; i < stations.length - 1; i++) {
@@ -168,37 +169,44 @@ const birdFragment = /* glsl */ `
     float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 2.2);
     float underside = max(-n.y, 0.0);
 
-    vec3 base = mix(vec3(0.008, 0.009, 0.014), vec3(0.02, 0.018, 0.017), vSeed);
-    vec3 lit = base;
-    lit += uSkyColor * (0.035 + 0.045 * hemi);
-    lit += uGroundColor * 0.025 * (1.0 - hemi);
-    lit += uSunColor * ndl * 0.07;
-    lit += uSunColor * wrap * 0.018;
-
-    // flash d'aile : le dessous s'éclaire quand l'oiseau s'incline
-    lit += vec3(0.07, 0.055, 0.05) * underside * vWing * (0.2 + 0.6 * vFlash);
-
-    float flash = pow(max(dot(n, normalize(uSunDir + viewDir)), 0.0), 16.0);
-    vec3 irid = mix(vec3(0.08, 0.22, 0.16), vec3(0.22, 0.08, 0.28), 0.5 + 0.5 * sin(vSeed * 12.0 + n.x * 4.0));
-    lit += irid * (rim * 0.04 + flash * 0.14) * uIridescence * (1.0 - 0.6 * vWing);
-    lit += uSunColor * rim * 0.035;
-
-    float near = 1.0 - smoothstep(5.0, 18.0, vFogDepth);
-
-    // ailes : plumes brunes à la base, rémiges sombres au bout, liserés clairs vus de près
+    // ambiance presque neutre : une teinte forte du ciel rendrait les oiseaux violets
+    vec3 sky = mix(vec3(dot(uSkyColor, vec3(0.333))), uSkyColor, 0.3);
     float isWing = step(0.05, vWing);
-    float span = clamp(abs(vLocal.x) / 0.218, 0.0, 1.0);
-    lit += vec3(0.022, 0.015, 0.009) * isWing * (1.0 - smoothstep(0.2, 0.75, span));
-    lit *= 1.0 - 0.35 * isWing * smoothstep(0.55, 1.0, span);
-    float feather = smoothstep(0.55, 1.0, sin((abs(vLocal.x) * 0.9 - vLocal.z * 0.45) * 330.0));
-    lit += vec3(0.007, 0.005, 0.003) * feather * isWing * near;
+    float near = 1.0 - smoothstep(10.0, 45.0, vFogDepth);
 
-    // plumage d'hiver : petites mouchetures rondes et discrètes sur le corps, de près seulement
-    vec3 grain = vLocal * 230.0;
+    vec3 lit = vec3(0.006, 0.0065, 0.008) * (0.8 + 0.5 * vSeed);
+    lit += sky * (0.012 + 0.016 * hemi);
+    lit += uSunColor * (ndl * 0.035 + wrap * 0.008 + rim * 0.012);
+    // flash d'aile : le dessous s'éclaire quand l'oiseau s'incline
+    lit += vec3(0.05, 0.042, 0.036) * underside * vWing * (0.2 + 0.6 * vFlash);
+
+    // reflets du corps : violet sur la gorge et la poitrine, vert sur le dos et les flancs
+    float breast = smoothstep(-0.01, 0.05, vLocal.z) * (1.0 - smoothstep(0.08, 0.11, vLocal.z));
+    vec3 irid = mix(vec3(0.001, 0.007, 0.006), vec3(0.01, 0.002, 0.015), breast);
+    float shine = 0.3 + rim * 0.5 + pow(max(dot(n, normalize(uSunDir + viewDir)), 0.0), 8.0) * 0.8;
+    lit += irid * shine * uIridescence * (1.0 - isWing) * near;
+
+    // ailes et queue gris-brun, plus claires que le corps ; bord de fuite liseré de chamois
+    float span = clamp(abs(vLocal.x) / 0.214, 0.0, 1.0);
+    float tail = step(vLocal.z, -0.092) * (1.0 - isWing);
+    float light = 0.55 + 0.45 * wrap;
+    lit += vec3(0.05, 0.037, 0.026) * max(isWing * (1.0 - 0.45 * span), tail) * light * (0.35 + 0.65 * near);
+    float feather = smoothstep(0.4, 1.0, sin((abs(vLocal.x) * 0.9 - vLocal.z * 0.45) * 330.0));
+    lit += vec3(0.012, 0.009, 0.006) * feather * isWing * near;
+    float edge = smoothstep(-0.03, -0.062, vLocal.z - abs(vLocal.x) * -0.02);
+    lit += vec3(0.07, 0.05, 0.03) * edge * isWing * (1.0 - span) * near;
+
+    // moucheté crème : dense sur le ventre et la poitrine, plus fin et chamois sur le dos
+    float belly = 1.0 - smoothstep(-0.012, 0.012, vLocal.y);
+    vec3 grain = vLocal * 185.0;
     vec3 cell = floor(grain);
-    float chosen = step(0.78, fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453));
-    float spot = chosen * (1.0 - smoothstep(0.2, 0.55, length(fract(grain) - 0.5)));
-    lit += vec3(0.11, 0.085, 0.055) * spot * (1.0 - isWing) * near;
+    float chosen = step(mix(0.78, 0.5, belly), fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453));
+    // chaque tache est décalée dans sa case, pour ne pas dessiner de rangées
+    vec3 jitter = fract(sin(vec3(dot(cell, vec3(269.5, 183.3, 12.9)), dot(cell, vec3(113.5, 271.9, 41.3)),
+      dot(cell, vec3(57.1, 91.7, 213.7)))) * 43758.5453) - 0.5;
+    float spot = chosen * (1.0 - smoothstep(0.18, mix(0.45, 0.6, belly), length(fract(grain) - 0.5 - jitter * 0.55)));
+    float close = 1.0 - smoothstep(5.0, 20.0, vFogDepth);
+    lit += mix(vec3(0.16, 0.1, 0.05), vec3(0.34, 0.3, 0.23), belly) * spot * (1.0 - isWing) * (1.0 - tail) * close;
     lit = mix(lit, vec3(0.045, 0.03, 0.018), vBeak); // bec sombre, comme en hiver
 
     lit *= 1.0 - 0.95 * vWave;
