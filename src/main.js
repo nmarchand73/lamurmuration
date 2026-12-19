@@ -1,0 +1,499 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Flock } from './sim.js';
+import { measure } from './metrics.js';
+import { PARAMS } from './config.js';
+import {
+  bindFlockAttributes,
+  createBirdGeometry,
+  createBirdMaterial,
+  createFalconMaterial,
+  makeSeeds,
+} from './birds.js';
+import { createWorld, FOG_COLOR, FOG_DENSITY, SUN_DIR } from './world.js';
+import { createSoundscape } from './audio.js';
+import './style.css';
+
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sound = createSoundscape();
+
+const ui = {
+  birds: 16000,
+  pause: false,
+  follow: true,
+  view: 'sol',
+  showMetrics: false,
+  spectacle: false,
+  sound: true,
+};
+
+const host = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.92;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.domElement.setAttribute('role', 'application');
+renderer.domElement.setAttribute('aria-label', 'Scène de la murmuration');
+host.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.4, 4000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.maxPolarAngle = Math.PI * 0.72;
+controls.minDistance = 8;
+controls.maxDistance = 320;
+
+const world = await createWorld(scene);
+
+const birdGeometry = createBirdGeometry();
+const birdUniforms = {
+  uTime: { value: 0 },
+  uScale: { value: 1.55 },
+  uFlap: { value: reducedMotion ? 0.25 : 1 },
+  uSunDir: { value: SUN_DIR.clone() },
+  uSunColor: { value: new THREE.Color(1.0, 0.62, 0.34) },
+  uSkyColor: { value: new THREE.Color(0.42, 0.28, 0.4) },
+  uGroundColor: { value: new THREE.Color(0.12, 0.07, 0.06) },
+  uFogColor: { value: FOG_COLOR.clone() },
+  uFogDensity: { value: FOG_DENSITY },
+  uIridescence: { value: 1 },
+};
+const birdMaterial = createBirdMaterial(birdUniforms);
+
+const falconGeometry = createBirdGeometry();
+const falconMesh = new THREE.Mesh(falconGeometry, createFalconMaterial());
+falconMesh.scale.setScalar(7.5);
+scene.add(falconMesh);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.12, 0.32, 0.94);
+composer.addPass(bloom);
+const gradePass = new ShaderPass({
+  uniforms: {
+    tDiffuse: { value: null },
+    uTime: { value: 0 },
+    uVignette: { value: 0.42 },
+    uGrain: { value: reducedMotion ? 0.012 : 0.028 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform float uVignette;
+    uniform float uGrain;
+    varying vec2 vUv;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    void main() {
+      vec4 texel = texture2D(tDiffuse, vUv);
+      vec2 uv = vUv - 0.5;
+      float vig = smoothstep(0.95, 0.28, dot(uv, uv) * (1.0 + uVignette));
+      float grain = (hash(vUv * vec2(1920.0, 1080.0) + uTime) - 0.5) * uGrain;
+      gl_FragColor = vec4(texel.rgb * vig + grain, texel.a);
+    }
+  `,
+});
+composer.addPass(gradePass);
+composer.addPass(new OutputPass());
+
+const renderState = {
+  n: 0,
+  pos: new Float32Array(0),
+  vel: new Float32Array(0),
+  roll: new Float32Array(0),
+  falcon: { active: false, pos: [0, 0, 0], vel: [0, 0, 0], t: 0 },
+  centroid: [0, PARAMS.roostHeight, 0],
+  meanVelocity: [1, 0, 0],
+  metrics: null,
+};
+
+let flock = null;
+let worker = null;
+let birds, attrs;
+let workerBusy = false;
+const follow = new THREE.Vector3();
+const identity = new THREE.Matrix4();
+const lead = new THREE.Vector3();
+
+function applyState(state) {
+  renderState.n = state.n;
+  renderState.pos = state.pos;
+  renderState.vel = state.vel;
+  renderState.roll = state.roll;
+  renderState.falcon = state.falcon;
+  renderState.centroid = state.centroid;
+  renderState.meanVelocity = state.meanVelocity;
+  if (state.metrics) renderState.metrics = state.metrics;
+  if (attrs && attrs.iPos.array.length === state.pos.length) {
+    attrs.iPos.array.set(state.pos);
+    attrs.iVel.array.set(state.vel);
+    attrs.iRoll.array.set(state.roll);
+  }
+}
+
+function startWorker() {
+  if (worker) worker.terminate();
+  worker = new Worker(new URL('./sim-worker.js', import.meta.url), { type: 'module' });
+  workerBusy = false;
+  worker.onmessage = (event) => {
+    if (event.data.type !== 'state') return;
+    applyState(event.data);
+    workerBusy = false;
+  };
+  worker.postMessage({
+    type: 'init',
+    n: ui.birds,
+    params: { ...PARAMS },
+    seed: Math.floor(Math.random() * 1e9),
+  });
+}
+
+function rebuild() {
+  if (birds) {
+    scene.remove(birds);
+    birds.geometry.dispose();
+  }
+  renderState.pos = new Float32Array(ui.birds * 3);
+  renderState.vel = new Float32Array(ui.birds * 3);
+  renderState.roll = new Float32Array(ui.birds);
+  renderState.n = ui.birds;
+  const geometry = birdGeometry.clone();
+  const seeds = makeSeeds(ui.birds);
+  attrs = bindFlockAttributes(geometry, renderState.pos, renderState.vel, renderState.roll, seeds);
+  birds = new THREE.InstancedMesh(geometry, birdMaterial, ui.birds);
+  for (let i = 0; i < ui.birds; i++) birds.setMatrixAt(i, identity);
+  birds.instanceMatrix.needsUpdate = true;
+  birds.frustumCulled = false;
+  scene.add(birds);
+
+  try {
+    startWorker();
+    flock = null;
+  } catch {
+    if (worker) worker.terminate();
+    worker = null;
+    flock = new Flock(ui.birds, PARAMS, Math.floor(Math.random() * 1e9));
+    applyState({
+      n: flock.n,
+      pos: flock.pos,
+      vel: flock.vel,
+      roll: flock.roll,
+      falcon: flock.falcon,
+      centroid: flock.centroid(),
+      meanVelocity: flock.meanVelocity(),
+      metrics: null,
+    });
+  }
+  follow.set(0, PARAMS.roostHeight, -40);
+  setView();
+}
+
+const lift = () => (ui.view === 'sol' ? 24 : 0);
+function setView() {
+  controls.target.copy(follow);
+  controls.target.y -= lift();
+  switch (ui.view) {
+    case 'sol':
+      camera.position.set(follow.x + 48, 3.2, follow.z + 22);
+      break;
+    case 'proche':
+      camera.position.set(follow.x + 22, follow.y + 4, follow.z + 28);
+      break;
+    case 'dessus':
+      camera.position.set(follow.x, follow.y + 78, follow.z + 6);
+      break;
+    case 'cinema':
+      camera.position.set(follow.x + 58, follow.y + 7, follow.z + 34);
+      break;
+    default: {
+      const exhaustive = ui.view;
+      throw new Error(`vue inconnue : ${exhaustive}`);
+    }
+  }
+}
+
+rebuild();
+
+const birdsInput = document.getElementById('birds');
+const birdsValue = document.getElementById('birdsValue');
+const speedInput = document.getElementById('speed');
+const windInput = document.getElementById('wind');
+const followInput = document.getElementById('follow');
+const falconBtn = document.getElementById('falcon');
+const pauseBtn = document.getElementById('pause');
+const metricsBtn = document.getElementById('metrics');
+const spectacleBtn = document.getElementById('spectacle');
+const soundBtn = document.getElementById('sound');
+const hud = document.getElementById('hud');
+const viewButtons = [...document.querySelectorAll('[data-view]')];
+
+function unlockAudio() {
+  sound.unlock();
+}
+addEventListener('pointerdown', unlockAudio, { once: true });
+addEventListener('keydown', unlockAudio, { once: true });
+
+birdsInput.addEventListener('change', () => {
+  ui.birds = Number(birdsInput.value);
+  birdsValue.textContent = String(ui.birds);
+  rebuild();
+});
+birdsInput.addEventListener('input', () => {
+  birdsValue.textContent = birdsInput.value;
+});
+speedInput.addEventListener('input', () => {
+  PARAMS.speedScale = Number(speedInput.value);
+});
+windInput.addEventListener('input', () => {
+  PARAMS.wind = Number(windInput.value);
+});
+followInput.addEventListener('change', () => {
+  ui.follow = followInput.checked;
+});
+falconBtn.addEventListener('click', () => {
+  if (worker) worker.postMessage({ type: 'attack' });
+  else flock.attack();
+});
+pauseBtn.addEventListener('click', () => setPause(!ui.pause));
+metricsBtn.addEventListener('click', () => {
+  ui.showMetrics = !ui.showMetrics;
+  metricsBtn.setAttribute('aria-pressed', String(ui.showMetrics));
+  hud.hidden = !ui.showMetrics;
+  if (ui.showMetrics) hud.textContent = `${renderState.n} oiseaux`;
+});
+spectacleBtn.addEventListener('click', () => setSpectacle(!ui.spectacle));
+soundBtn.addEventListener('click', () => {
+  ui.sound = !ui.sound;
+  sound.setEnabled(ui.sound);
+  soundBtn.setAttribute('aria-pressed', String(ui.sound));
+  soundBtn.textContent = ui.sound ? 'Son' : 'Muet';
+});
+for (const btn of viewButtons) {
+  btn.addEventListener('click', () => {
+    ui.view = btn.dataset.view;
+    for (const other of viewButtons) other.setAttribute('aria-pressed', String(other === btn));
+    setView();
+  });
+}
+
+function setPause(value) {
+  ui.pause = value;
+  pauseBtn.setAttribute('aria-pressed', String(ui.pause));
+  pauseBtn.textContent = ui.pause ? 'Reprendre' : 'Pause';
+}
+
+function setSpectacle(value) {
+  ui.spectacle = value;
+  spectacleBtn.setAttribute('aria-pressed', String(ui.spectacle));
+  document.body.classList.toggle('ui-hidden', ui.spectacle);
+  if (ui.spectacle) {
+    ui.view = 'cinema';
+    for (const btn of viewButtons) btn.setAttribute('aria-pressed', String(btn.dataset.view === 'cinema'));
+    setView();
+  }
+}
+
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyF') {
+    if (worker) worker.postMessage({ type: 'attack' });
+    else flock.attack();
+  }
+  if (e.code === 'Space') {
+    setPause(!ui.pause);
+    e.preventDefault();
+  }
+  if (e.code === 'KeyH') {
+    if (ui.spectacle) setSpectacle(false);
+    else document.body.classList.toggle('ui-hidden');
+  }
+  if (e.code === 'KeyS') setSpectacle(!ui.spectacle);
+  if (e.code === 'KeyM') metricsBtn.click();
+});
+
+let dragging = false;
+controls.addEventListener('start', () => { dragging = true; });
+controls.addEventListener('end', () => { dragging = false; });
+
+const raycaster = new THREE.Raycaster();
+const pointerNdc = new THREE.Vector2();
+const pointerPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -PARAMS.roostHeight);
+const pointerHit = new THREE.Vector3();
+let pointerInside = false;
+let pointerMovedAt = 0;
+
+renderer.domElement.addEventListener('pointermove', (e) => {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  pointerInside = true;
+  pointerMovedAt = performance.now();
+});
+renderer.domElement.addEventListener('pointerleave', () => {
+  pointerInside = false;
+  if (worker) worker.postMessage({ type: 'pointer', x: 0, y: 0, z: 0, active: false });
+  else flock.setPointer(0, 0, 0, false);
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+  bloom.setSize(innerWidth, innerHeight);
+});
+
+const clock = new THREE.Timer();
+let frames = 0, since = 0, cinemaAngle = 0;
+const center = new THREE.Vector3(), delta = new THREE.Vector3();
+
+renderer.setAnimationLoop((now) => {
+  clock.update(now);
+  const real = clock.getDelta();
+  const dt = Math.min(real, 1 / 30);
+
+  if (!ui.pause && dt > 0) {
+    if (worker) {
+      if (!workerBusy) {
+        workerBusy = true;
+        worker.postMessage({
+          type: 'step',
+          dt,
+          params: { speedScale: PARAMS.speedScale, wind: PARAMS.wind },
+          measure: ui.showMetrics,
+        });
+      }
+    } else if (flock) {
+      flock.step(dt);
+      applyState({
+        n: flock.n,
+        pos: flock.pos,
+        vel: flock.vel,
+        roll: flock.roll,
+        falcon: flock.falcon,
+        centroid: flock.centroid(),
+        meanVelocity: flock.meanVelocity(),
+        metrics: ui.showMetrics ? measure(flock) : null,
+      });
+    }
+    birdUniforms.uTime.value += dt;
+  } else if (ui.pause && ui.showMetrics && worker && !workerBusy) {
+    workerBusy = true;
+    worker.postMessage({ type: 'measure' });
+  } else if (ui.pause && ui.showMetrics && flock) {
+    renderState.metrics = measure(flock);
+  }
+
+  if (attrs) {
+    attrs.iPos.needsUpdate = true;
+    attrs.iVel.needsUpdate = true;
+    attrs.iRoll.needsUpdate = true;
+  }
+
+  const f = renderState.falcon;
+  falconMesh.visible = f.active;
+  if (f.active) {
+    falconMesh.position.fromArray(f.pos);
+    falconMesh.lookAt(f.pos[0] - f.vel[0], f.pos[1] - f.vel[1], f.pos[2] - f.vel[2]);
+  }
+
+  pointerPlane.constant = -follow.y;
+  const pointerFresh = performance.now() - pointerMovedAt < 450;
+  if (pointerInside && !dragging && pointerFresh) {
+    raycaster.setFromCamera(pointerNdc, camera);
+    if (raycaster.ray.intersectPlane(pointerPlane, pointerHit)) {
+      if (worker) worker.postMessage({ type: 'pointer', x: pointerHit.x, y: pointerHit.y, z: pointerHit.z, active: true });
+      else flock.setPointer(pointerHit.x, pointerHit.y, pointerHit.z, true);
+    }
+  } else if (worker) {
+    worker.postMessage({ type: 'pointer', x: 0, y: 0, z: 0, active: false });
+  } else if (flock) {
+    flock.setPointer(0, 0, 0, false);
+  }
+
+  if (ui.follow) {
+    center.fromArray(renderState.centroid);
+    const mv = renderState.meanVelocity;
+    lead.set(mv[0], 0, mv[2]);
+    if (lead.lengthSq() > 1e-4) lead.normalize().multiplyScalar(8);
+    center.add(lead);
+    delta.copy(center).sub(follow).multiplyScalar(Math.min(1, dt * 1.2));
+    follow.add(delta);
+    controls.target.copy(follow);
+    controls.target.y -= lift();
+    camera.position.x += delta.x;
+    camera.position.z += delta.z;
+    if (ui.view !== 'sol') camera.position.y += delta.y;
+  }
+
+  if ((ui.view === 'cinema' || ui.spectacle) && !ui.pause && !reducedMotion) {
+    cinemaAngle += dt * 0.055;
+    const radius = 72 + Math.sin(cinemaAngle * 0.6) * 8;
+    camera.position.x = follow.x + Math.cos(cinemaAngle) * radius;
+    camera.position.z = follow.z + Math.sin(cinemaAngle) * radius;
+    camera.position.y = follow.y + 6 + Math.sin(cinemaAngle * 0.7) * 5;
+  }
+
+  controls.update();
+  world.update(camera, birdUniforms.uTime.value);
+  gradePass.uniforms.uTime.value = birdUniforms.uTime.value;
+  composer.render();
+
+  sound.update({
+    birds: renderState.n,
+    wind: PARAMS.wind,
+    paused: ui.pause,
+    time: birdUniforms.uTime.value,
+  });
+
+  frames++;
+  since += Math.min(real, 0.25);
+  if (ui.showMetrics && since >= 1) {
+    const s = renderState.metrics || (flock ? measure(flock) : null);
+    hud.textContent = s
+      ? [
+        `${renderState.n} oiseaux   ${Math.round(frames / since)} images/s`,
+        `plus proche voisin  ${s.nnd.toFixed(2)} m     (observé 0,7 à 1,5)`,
+        `vitesse             ${s.speed.toFixed(1)} m/s   (observé 7 à 15)`,
+        `proportions         1 : ${s.ratio2.toFixed(1)} : ${s.ratio3.toFixed(1)}  (observé 1 : 2,8 : 5,6)`,
+        `alignement          ${s.polarisation.toFixed(2)}       (observé 0,76 à 0,96)`,
+        `plus grand groupe   ${Math.round(s.largest * 100)} %`,
+      ].join('\n')
+      : `${renderState.n} oiseaux   ${Math.round(frames / since)} images/s`;
+    frames = 0;
+    since = 0;
+  } else if (!ui.showMetrics && since >= 1) {
+    frames = 0;
+    since = 0;
+  }
+});
+
+window.murmuration = {
+  get flock() {
+    return {
+      n: renderState.n,
+      falcon: renderState.falcon,
+      pos: renderState.pos,
+      vel: renderState.vel,
+    };
+  },
+  measure: () => renderState.metrics,
+  get ui() { return ui; },
+  get camera() {
+    return { x: camera.position.x, y: camera.position.y, z: camera.position.z };
+  },
+};

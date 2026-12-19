@@ -1,0 +1,44 @@
+# La murmuration
+
+Simulation 3D temps réel d'une murmuration d'étourneaux sansonnets (*Sturnus vulgaris*) avec three.js.
+
+- [01-comportement.md](01-comportement.md) : ce que les observations montrent
+- [02-simulation.md](02-simulation.md) : modèle, paramètres, architecture three.js
+
+Recherche faite le 16/12/2026.
+
+## Fiabilité des données
+
+| Source | Ce qui a été lu |
+|---|---|
+| [Ballerini 2008, interaction topologique](https://arxiv.org/abs/0709.1916) | texte du PDF arXiv |
+| [Ballerini 2008, étude empirique des vols](https://arxiv.org/abs/0802.1667) | texte du PDF arXiv |
+| [Cavagna 2010, corrélations sans échelle](https://arxiv.org/abs/0911.4393) | texte du PDF arXiv |
+| [Attanasi 2014, propagation des virages](https://arxiv.org/abs/1303.7097) | prépublication arXiv |
+| [Hemelrijk & Hildenbrandt 2011, modèle StarDisplay](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0022479) | article ; tableau des paramètres vérifié à l'écran. Les équations (images) n'ont pas été lues |
+| [Goodenough 2017, science participative](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0179277) | article (la fin seulement en résumé automatique) |
+| [Storms 2019, fuite face au prédateur](https://link.springer.com/article/10.1007/s00265-018-2609-0) | **non lu** (accès restreint) : seulement des extraits de recherche web |
+| [Hildenbrandt 2010, article d'origine du modèle](https://ideas.repec.org/a/oup/beheco/v21y2010i6p1349-1359.html) | résumé seulement |
+
+## Lancer la simulation
+
+```bash
+npm install
+npm run dev       # puis ouvrir l'adresse affichée (http://localhost:5173 par défaut)
+npm run metrics   # mesures hors écran : npm run metrics -- 2000 60
+npm run smoketest # parcours UI Playwright
+```
+
+Le modèle de vol reste celui du prototype (voisins topologiques, roulis, faucon), avec des virages spontanés, des rubans, des vides et des scissions temporaires. La simulation tourne dans un worker ; le rendu lit position, vitesse et roulis dans le shader.
+
+Le décor utilise un ciel photographique de coucher de soleil et des textures de marais de [Poly Haven](https://polyhaven.com), en licence CC0. Les crédits sont dans `public/env/CREDITS.txt`.
+
+Commandes : souris pour tourner et zoomer, survol du vol pour écarter les oiseaux, **F** pour le faucon, **espace** pour la pause, **S** pour le mode spectacle, **H** pour masquer l'interface, **M** pour les mesures. Le bandeau règle le nombre d'oiseaux, la vitesse, le vent, le son et le point de vue. Le son démarre au premier clic.
+
+Écarts connus par rapport à la fiche [02-simulation.md](02-simulation.md) et à l'article :
+
+- l'angle mort s'applique aussi à la séparation (sauf au contact) ;
+- dortoir d'environ 96 m au lieu de 150 m, avec une dérive lente et une force de virage plus forte ;
+- cohésion verticale renforcée (`flatten`) et vitesses de roulis choisies à la main ;
+- le voisinage reste une grille spatiale CPU, déportée dans un worker plutôt qu'en compute shader ;
+- la vitesse de propagation des ondes n'est pas mesurée.

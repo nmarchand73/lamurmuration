@@ -1,0 +1,473 @@
+// Simulation CPU d'une murmuration. Aucun import : testable avec Node.
+// Repère : y vers le haut, unités SI.
+const G = 9.81;
+const K = 16; // taille maximale d'une liste de voisins
+const ALARM_TIME = 0.9; // durée de la manœuvre de fuite (s)
+const REFRACTORY = 2.5; // délai avant de pouvoir être ré-alarmé (s)
+const TURN_TIME = 1.35; // durée d'un virage initié (s)
+const SHAPE_MODES = ['drift', 'ribbon', 'void', 'split', 'turn'];
+
+function mulberry32(a) {
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export class Flock {
+  constructor(n, params, seed = 1) {
+    this.n = n;
+    this.p = params;
+    this.rand = mulberry32(seed);
+    this.pos = new Float32Array(n * 3);
+    this.vel = new Float32Array(n * 3);
+    this.roll = new Float32Array(n);
+    this.cruise = new Float32Array(n);
+    this.nb = new Int32Array(n * K);
+    this.nbCount = new Uint8Array(n);
+    this.border = new Float32Array(n); // centralité 0..1 (1 = bord)
+    this.alarm = new Float32Array(n); // >0 : en manœuvre ; <0 : réfractaire
+    this.alarmSide = new Int8Array(n);
+    this.turn = new Float32Array(n); // >0 : en virage initié
+    this.turnSide = new Int8Array(n);
+    this.clock = new Float32Array(n);
+    this.force = new Float32Array(n * 3); // force sociale, tenue entre deux réactions
+    this.falcon = { active: false, pos: [0, 0, 0], vel: [0, 0, 0], t: 0 };
+    this.pointer = { active: false, pos: [0, 0, 0] };
+    this.time = 0;
+    this.roostX = 0;
+    this.roostZ = 0;
+    this.windPhase = this.rand() * Math.PI * 2;
+    this.shape = 'drift';
+    this.shapeT = 0;
+    this.nextShape = 4 + this.rand() * 3;
+    this.voidAngle = this.rand() * Math.PI * 2;
+    this.splitAxis = this.rand() * Math.PI * 2;
+    this.splitGap = 0;
+    this.meanVx = 1;
+    this.meanVz = 0;
+    this.nextTurn = 3 + this.rand() * 3;
+
+    // grille spatiale hachée
+    this.cell = 2.5;
+    let tableSize = 8192;
+    while (tableSize < n * 4) tableSize *= 2;
+    this.tableSize = tableSize;
+    this.head = new Int32Array(this.tableSize);
+    this.next = new Int32Array(n);
+    this.bestD = new Float64Array(K);
+    this.bestI = new Int32Array(K);
+
+    const side = Math.cbrt(n) * 1.2;
+    for (let i = 0; i < n; i++) {
+      this.pos[i * 3] = (this.rand() - 0.5) * side * 2.8;
+      this.pos[i * 3 + 1] = params.roostHeight + (this.rand() - 0.5) * side * 0.85;
+      this.pos[i * 3 + 2] = -40 + (this.rand() - 0.5) * side * 1.8;
+      this.cruise[i] = params.cruiseSpeed * (0.94 + this.rand() * 0.12);
+      this.vel[i * 3] = this.cruise[i] + (this.rand() - 0.5);
+      this.vel[i * 3 + 1] = (this.rand() - 0.5) * 0.5;
+      this.vel[i * 3 + 2] = (this.rand() - 0.5) * 2;
+      this.clock[i] = this.rand() * params.reactionTime; // réactions décalées
+    }
+    this.buildGrid();
+  }
+
+  hash(x, y, z) {
+    return (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (this.tableSize - 1);
+  }
+
+  buildGrid() {
+    const { pos, head, next, cell } = this;
+    head.fill(-1);
+    for (let i = 0; i < this.n; i++) {
+      const h = this.hash(
+        Math.floor(pos[i * 3] / cell),
+        Math.floor(pos[i * 3 + 1] / cell),
+        Math.floor(pos[i * 3 + 2] / cell),
+      );
+      next[i] = head[h];
+      head[h] = i;
+    }
+  }
+
+  // Les k plus proches voisins visibles (hors angle mort), par anneaux de cellules.
+  findNeighbours(i) {
+    const { pos, vel, head, next, cell, bestD, bestI } = this;
+    const k = Math.min(this.p.neighbours, K);
+    const px = pos[i * 3], py = pos[i * 3 + 1], pz = pos[i * 3 + 2];
+    const vl = Math.hypot(vel[i * 3], vel[i * 3 + 1], vel[i * 3 + 2]) || 1;
+    const fx = vel[i * 3] / vl, fy = vel[i * 3 + 1] / vl, fz = vel[i * 3 + 2] / vl;
+    const blind = -Math.cos((this.p.blindAngle * Math.PI) / 180);
+    const cx = Math.floor(px / cell), cy = Math.floor(py / cell), cz = Math.floor(pz / cell);
+    let found = 0;
+
+    for (let ring = 0; ring <= 6; ring++) {
+      for (let dx = -ring; dx <= ring; dx++) {
+        for (let dy = -ring; dy <= ring; dy++) {
+          const onShell = Math.abs(dx) === ring || Math.abs(dy) === ring;
+          const step = onShell || ring === 0 ? 1 : 2 * ring;
+          for (let dz = -ring; dz <= ring; dz += step) {
+            const x = cx + dx, y = cy + dy, z = cz + dz;
+            for (let j = head[this.hash(x, y, z)]; j >= 0; j = next[j]) {
+              if (j === i) continue;
+              // ignore les collisions de hachage (sinon doublons)
+              if (Math.floor(pos[j * 3] / cell) !== x || Math.floor(pos[j * 3 + 1] / cell) !== y ||
+                  Math.floor(pos[j * 3 + 2] / cell) !== z) continue;
+              const rx = pos[j * 3] - px, ry = pos[j * 3 + 1] - py, rz = pos[j * 3 + 2] - pz;
+              const d2 = rx * rx + ry * ry + rz * rz;
+              if (found === k && d2 >= bestD[k - 1]) continue;
+              if (d2 > 0.04 && (rx * fx + ry * fy + rz * fz) / Math.sqrt(d2) < blind) continue;
+              let m = found < k ? found++ : k - 1;
+              while (m > 0 && bestD[m - 1] > d2) {
+                bestD[m] = bestD[m - 1];
+                bestI[m] = bestI[m - 1];
+                m--;
+              }
+              bestD[m] = d2;
+              bestI[m] = j;
+            }
+          }
+        }
+      }
+      // tout ce qui reste est à plus de ring * cell
+      if (found === k && bestD[k - 1] <= (ring * cell) ** 2) break;
+    }
+
+    for (let m = 0; m < found; m++) this.nb[i * K + m] = bestI[m];
+    this.nbCount[i] = found;
+  }
+
+  react(i) {
+    this.findNeighbours(i);
+    const { pos, vel, nb, p, force } = this;
+    const count = this.nbCount[i];
+    let sx = 0, sy = 0, sz = 0; // séparation
+    let ax = 0, ay = 0, az = 0; // alignement
+    let ux = 0, uy = 0, uz = 0; // somme des directions vers les voisins
+    let cx = 0, cy = 0, cz = 0; // centre relatif
+
+    for (let m = 0; m < count; m++) {
+      const j = nb[i * K + m];
+      const rx = pos[j * 3] - pos[i * 3];
+      const ry = pos[j * 3 + 1] - pos[i * 3 + 1];
+      const rz = pos[j * 3 + 2] - pos[i * 3 + 2];
+      const d = Math.hypot(rx, ry, rz) || 1e-3;
+      if (d < p.separationRadius) {
+        const e = d <= p.hardRadius ? 1 : Math.exp(-(((d - p.hardRadius) / p.sigma) ** 2));
+        sx -= (rx / d) * e;
+        sy -= (ry / d) * e;
+        sz -= (rz / d) * e;
+      }
+      const s = Math.hypot(vel[j * 3], vel[j * 3 + 1], vel[j * 3 + 2]) || 1;
+      ax += vel[j * 3] / s;
+      ay += vel[j * 3 + 1] / s;
+      az += vel[j * 3 + 2] / s;
+      ux += rx / d; uy += ry / d; uz += rz / d;
+      cx += rx; cy += ry; cz += rz;
+
+      // contagion de l'alarme : c'est ce qui crée l'onde
+      if (this.alarm[i] === 0 && this.alarm[j] > 0 && this.alarm[j] < ALARM_TIME - p.reactionTime) {
+        this.alarm[i] = ALARM_TIME;
+        this.alarmSide[i] = this.alarmSide[j];
+      }
+      // contagion du virage : quelques initiateurs, puis l'onde traverse le vol
+      if (this.turn[i] <= 0 && this.turn[j] > 0.25 && this.turn[j] < TURN_TIME - p.reactionTime) {
+        this.turn[i] = TURN_TIME;
+        this.turnSide[i] = this.turnSide[j];
+      }
+    }
+
+    let fx = 0, fy = 0, fz = 0;
+    if (count > 0) {
+      const inv = 1 / count;
+      const centrality = Math.hypot(ux, uy, uz) * inv;
+      this.border[i] = centrality;
+      // moins de cohésion à l'intérieur du vol, pleine au bord
+      const coh = centrality > p.criticalCentrality ? centrality : centrality * 0.28;
+      const cl = Math.hypot(cx, cy, cz) || 1;
+      const al = Math.hypot(ax, ay, az) || 1;
+      fx = p.separationWeight * sx * inv * 3 + p.cohesionWeight * coh * (cx / cl);
+      fy = p.separationWeight * sy * inv * 3 + p.cohesionWeight * coh * p.flatten * (cy / cl);
+      fz = p.separationWeight * sz * inv * 3 + p.cohesionWeight * coh * (cz / cl);
+      const s = Math.hypot(vel[i * 3], vel[i * 3 + 1], vel[i * 3 + 2]) || 1;
+      fx += p.alignWeight * (ax / al - vel[i * 3] / s);
+      fy += p.alignWeight * (ay / al - vel[i * 3 + 1] / s);
+      fz += p.alignWeight * (az / al - vel[i * 3 + 2] / s);
+    }
+    force[i * 3] = fx + p.noiseWeight * (this.rand() * 2 - 1) * 5;
+    force[i * 3 + 1] = fy + p.noiseWeight * (this.rand() * 2 - 1) * 5;
+    force[i * 3 + 2] = fz + p.noiseWeight * (this.rand() * 2 - 1) * 5;
+  }
+
+  centroid() {
+    let x = 0, y = 0, z = 0;
+    for (let i = 0; i < this.n; i++) {
+      x += this.pos[i * 3];
+      y += this.pos[i * 3 + 1];
+      z += this.pos[i * 3 + 2];
+    }
+    return [x / this.n, y / this.n, z / this.n];
+  }
+
+  meanVelocity() {
+    return [this.meanVx, 0, this.meanVz];
+  }
+
+  setPointer(x, y, z, active) {
+    this.pointer.active = active;
+    this.pointer.pos[0] = x;
+    this.pointer.pos[1] = y;
+    this.pointer.pos[2] = z;
+  }
+
+  startTurn() {
+    const side = this.rand() < 0.5 ? -1 : 1;
+    let started = 0;
+    for (let tries = 0; tries < this.n && started < 14; tries++) {
+      const i = Math.floor(this.rand() * this.n);
+      if (this.border[i] < 0.28 || this.turn[i] > 0) continue;
+      this.turn[i] = TURN_TIME;
+      this.turnSide[i] = side;
+      started++;
+    }
+    if (started === 0) {
+      const i = Math.floor(this.rand() * this.n);
+      this.turn[i] = TURN_TIME;
+      this.turnSide[i] = side;
+    }
+  }
+
+  chooseShape() {
+    const prev = this.shape;
+    let next = SHAPE_MODES[Math.floor(this.rand() * SHAPE_MODES.length)];
+    if (next === prev) next = SHAPE_MODES[(SHAPE_MODES.indexOf(next) + 1) % SHAPE_MODES.length];
+    this.shape = next;
+    this.shapeT = 0;
+    this.nextShape = 5 + this.rand() * 5;
+    this.splitAxis = this.rand() * Math.PI * 2;
+    this.splitGap = 0;
+    if (next === 'turn') this.startTurn();
+  }
+
+  attack() {
+    const c = this.centroid();
+    const f = this.falcon;
+    const a = this.rand() * Math.PI * 2;
+    f.pos = [c[0] + Math.cos(a) * 45, c[1] + 22, c[2] + Math.sin(a) * 45];
+    const d = [c[0] - f.pos[0], c[1] - f.pos[1], c[2] - f.pos[2]];
+    const l = Math.hypot(...d);
+    f.vel = d.map((v) => (v / l) * this.p.falconSpeed);
+    f.t = 4.5;
+    f.active = true;
+  }
+
+  stepFalcon(dt) {
+    const f = this.falcon;
+    if (!f.active) return;
+    for (let k = 0; k < 3; k++) f.pos[k] += f.vel[k] * dt;
+    f.t -= dt;
+    if (f.t <= 0) f.active = false;
+  }
+
+  step(dt) {
+    const { n, pos, vel, p, force, falcon } = this;
+    this.time += dt;
+    this.stepFalcon(dt);
+    this.buildGrid();
+    const maxRoll = (p.maxRoll * Math.PI) / 180;
+    const wander = p.roostWander || 0;
+    this.roostX = Math.sin(this.time * 0.067) * wander;
+    this.roostZ = Math.cos(this.time * 0.051) * wander * 0.85;
+    const wind = p.wind || 0;
+    const wx = Math.sin(this.time * 0.13 + this.windPhase) * wind * 0.035;
+    const wz = Math.cos(this.time * 0.09 + this.windPhase * 0.7) * wind * 0.028;
+    const speedScale = p.speedScale || 1;
+    const pointer = this.pointer;
+
+    let cx = 0, cy = 0, cz = 0, mvx = 0, mvz = 0;
+    for (let i = 0; i < n; i++) {
+      cx += pos[i * 3];
+      cy += pos[i * 3 + 1];
+      cz += pos[i * 3 + 2];
+      mvx += vel[i * 3];
+      mvz += vel[i * 3 + 2];
+    }
+    cx /= n; cy /= n; cz /= n;
+    this.meanVx = mvx / n;
+    this.meanVz = mvz / n;
+
+    this.shapeT += dt;
+    this.nextTurn -= dt;
+    if (this.nextTurn <= 0) {
+      this.startTurn();
+      this.nextTurn = 4.5 + this.rand() * 5;
+    }
+    if (this.shapeT >= this.nextShape) this.chooseShape();
+
+    const bound = 24 + Math.cbrt(n) * 1.7;
+    const heading = Math.atan2(this.meanVz, this.meanVx);
+    const hx = Math.cos(heading), hz = Math.sin(heading);
+    const px = -hz, pz = hx; // perpendiculaire au cap moyen
+    this.voidAngle += dt * 0.55;
+    const voidR = 10 + Math.cbrt(n) * 0.35;
+    const voidX = cx + Math.cos(this.voidAngle) * voidR;
+    const voidZ = cz + Math.sin(this.voidAngle) * voidR;
+    if (this.shape === 'split') {
+      const peak = 16 + Math.cbrt(n) * 0.4;
+      this.splitGap = this.shapeT < this.nextShape * 0.55
+        ? peak * (this.shapeT / (this.nextShape * 0.55))
+        : peak * (1 - (this.shapeT - this.nextShape * 0.55) / (this.nextShape * 0.45));
+    } else {
+      this.splitGap *= Math.max(0, 1 - dt * 1.4);
+    }
+    const sax = Math.cos(this.splitAxis), saz = Math.sin(this.splitAxis);
+
+    for (let i = 0; i < n; i++) {
+      this.clock[i] -= dt;
+      if (this.clock[i] <= 0) {
+        this.clock[i] += p.reactionTime;
+        this.react(i);
+      }
+
+      const i3 = i * 3;
+      const x = pos[i3], y = pos[i3 + 1], z = pos[i3 + 2];
+      let vx = vel[i3], vy = vel[i3 + 1], vz = vel[i3 + 2];
+      const speed = Math.hypot(vx, vy, vz) || 1e-3;
+      const fwx = vx / speed, fwy = vy / speed, fwz = vz / speed;
+
+      let fx = force[i3], fy = force[i3 + 1], fz = force[i3 + 2];
+
+      // retour à la vitesse de croisière
+      const cruise = this.cruise[i] * speedScale;
+      const sc = (p.mass / p.speedTau) * (cruise - speed);
+      fx += sc * fwx; fy += sc * fwy; fz += sc * fwz;
+
+      // vent : dérive lente, plus sensible en altitude
+      const windGain = 0.55 + Math.min(1, y / 80) * 0.45;
+      fx += wx * windGain;
+      fz += wz * windGain;
+
+      // dortoir mobile : hors du rayon, force latérale qui fait virer vers le centre
+      const dx = x - this.roostX, dz = z - this.roostZ;
+      const hr = Math.hypot(dx, dz);
+      if (hr > p.roostRadius) {
+        const w = Math.min(p.roostH * (hr - p.roostRadius), 0.3);
+        const inward = -(dx * -fwz + dz * fwx) / hr; // >0 : le centre est à droite
+        const away = (dx * fwx + dz * fwz) / hr; // 1 : on s'éloigne
+        const turn = w * (inward >= 0 ? 1 : -1) * (1 + away) * 0.5;
+        fx += turn * -fwz;
+        fz += turn * fwx;
+      }
+      fy -= p.roostV * Math.max(-1, Math.min(1, (y - p.roostHeight) / 25));
+      fy -= vy * p.mass * 1.35; // vol quasi horizontal
+
+      // enveloppe douce, plus lâche pour laisser rubans et scissions
+      const bdx = x - cx, bdy = y - cy, bdz = z - cz;
+      const bd = Math.hypot(bdx, bdy, bdz);
+      if (bd > bound) {
+        const pull = Math.min(0.18, (bd - bound) * 0.01);
+        fx -= (bdx / bd) * pull;
+        fy -= (bdy / bd) * pull * 0.4;
+        fz -= (bdz / bd) * pull;
+      }
+
+      // formes : ruban, vide, scission
+      if (this.shape === 'ribbon') {
+        const along = bdx * hx + bdz * hz;
+        const side = bdx * px + bdz * pz;
+        fx -= px * side * 0.018;
+        fz -= pz * side * 0.018;
+        fx += hx * Math.max(-8, Math.min(8, along)) * 0.004;
+        fz += hz * Math.max(-8, Math.min(8, along)) * 0.004;
+      } else if (this.shape === 'void') {
+        const vdx = x - voidX, vdz = z - voidZ;
+        const vd = Math.hypot(vdx, y - cy, vdz);
+        if (vd < 11) {
+          const w = (1 - vd / 11) * 0.55;
+          fx += (vdx / (vd || 1)) * w;
+          fz += (vdz / (vd || 1)) * w;
+        }
+      } else if (this.shape === 'split' && this.splitGap > 0.4) {
+        const side = (x - cx) * sax + (z - cz) * saz >= 0 ? 1 : -1;
+        const tx = cx + sax * side * this.splitGap;
+        const tz = cz + saz * side * this.splitGap;
+        fx += (tx - x) * 0.012;
+        fz += (tz - z) * 0.012;
+      }
+
+      // faucon
+      if (falcon.active) {
+        const rx = x - falcon.pos[0], ry = y - falcon.pos[1], rz = z - falcon.pos[2];
+        const d = Math.hypot(rx, ry, rz);
+        if (d < p.alarmRadius) {
+          const w = (1 - d / p.alarmRadius) * 3;
+          fx += (rx / d) * w; fy += (ry / d) * w; fz += (rz / d) * w;
+          if (this.alarm[i] === 0) {
+            this.alarm[i] = ALARM_TIME;
+            // côté opposé au faucon
+            this.alarmSide[i] = rx * -fwz + rz * fwx >= 0 ? 1 : -1;
+          }
+        }
+      }
+
+      // pointeur : les oiseaux s'écartent, comme une présence au sol
+      if (pointer.active) {
+        const rx = x - pointer.pos[0], ry = y - pointer.pos[1], rz = z - pointer.pos[2];
+        const d = Math.hypot(rx, ry, rz) || 1e-3;
+        if (d < p.pointerRadius) {
+          const w = (1 - d / p.pointerRadius) * p.pointerStrength;
+          fx += (rx / d) * w;
+          fy += (ry / d) * w * 0.35;
+          fz += (rz / d) * w;
+        }
+      }
+
+      // accélération, décomposée en : avant, latérale (droite), verticale
+      let axx = fx / p.mass, ayy = fy / p.mass, azz = fz / p.mass;
+      let rx = -fwz, rz = fwx; // droite = avant × haut
+      const rl = Math.hypot(rx, rz) || 1;
+      rx /= rl; rz /= rl;
+      const lat = axx * rx + azz * rz;
+
+      // le virage passe par le roulis : l'oiseau s'incline puis tourne
+      let target = Math.atan2(lat, G);
+      const al = this.alarm[i];
+      if (al > 0) {
+        // zigzag : d'un côté puis de l'autre
+        const phase = 1 - al / ALARM_TIME;
+        target += this.alarmSide[i] * (phase < 0.5 ? 1 : -1) * 1.1;
+        this.alarm[i] = al - dt > 0 ? al - dt : -REFRACTORY;
+      } else if (al < 0) {
+        this.alarm[i] = Math.min(0, al + dt);
+      }
+      if (this.turn[i] > 0) {
+        const phase = 1 - this.turn[i] / TURN_TIME;
+        target += this.turnSide[i] * (phase < 0.72 ? 1 : -0.25) * 0.95;
+        this.turn[i] = Math.max(0, this.turn[i] - dt);
+      }
+      target = Math.max(-maxRoll, Math.min(maxRoll, target));
+      const rate = Math.abs(target) > Math.abs(this.roll[i]) ? p.rollInRate : p.rollOutRate;
+      this.roll[i] += (target - this.roll[i]) * Math.min(1, rate * dt);
+      const latBank = G * Math.tan(this.roll[i]);
+
+      axx += rx * (latBank - lat);
+      azz += rz * (latBank - lat);
+      vx += axx * dt;
+      vy += ayy * dt;
+      vz += azz * dt;
+
+      const ns = Math.hypot(vx, vy, vz) || 1e-3;
+      const minS = 6 * speedScale, maxS = 16 * speedScale;
+      const clamped = Math.max(minS, Math.min(maxS, ns));
+      const k = clamped / ns;
+      vel[i3] = vx * k;
+      vel[i3 + 1] = vy * k;
+      vel[i3 + 2] = vz * k;
+      pos[i3] = x + vel[i3] * dt;
+      pos[i3 + 1] = y + vel[i3 + 1] * dt;
+      pos[i3 + 2] = z + vel[i3 + 2] * dt;
+    }
+  }
+}

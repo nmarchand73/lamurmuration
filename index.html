@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>La murmuration</title>
+  <meta name="description" content="Simulation d'une murmuration d'étourneaux au crépuscule.">
+</head>
+<body>
+  <div id="scene"></div>
+  <header class="brand">
+    <h1>La murmuration</h1>
+    <p>Étourneaux au crépuscule</p>
+  </header>
+  <p class="hint">Souris : orbite et zoom · le pointeur écarte le vol · F faucon · Espace pause · S spectacle · H interface · M mesures</p>
+  <div class="dock" role="toolbar" aria-label="Contrôles de la murmuration">
+    <div class="views" role="group" aria-label="Point de vue">
+      <button type="button" data-view="sol" aria-pressed="true">Sol</button>
+      <button type="button" data-view="proche" aria-pressed="false">Proche</button>
+      <button type="button" data-view="dessus" aria-pressed="false">Dessus</button>
+      <button type="button" data-view="cinema" aria-pressed="false">Cinéma</button>
+    </div>
+    <button type="button" id="falcon">Faucon</button>
+    <button type="button" id="pause" aria-pressed="false">Pause</button>
+    <button type="button" id="spectacle" aria-pressed="false">Spectacle</button>
+    <button type="button" id="sound" aria-pressed="true">Son</button>
+    <label class="field">
+      <span>Oiseaux <strong id="birdsValue">16000</strong></span>
+      <input id="birds" type="range" min="500" max="24000" step="500" value="16000" aria-label="Nombre d'oiseaux">
+    </label>
+    <label class="field">
+      <span>Vitesse</span>
+      <input id="speed" type="range" min="0.6" max="1.5" step="0.05" value="1" aria-label="Vitesse du vol">
+    </label>
+    <label class="field">
+      <span>Vent</span>
+      <input id="wind" type="range" min="0" max="1.4" step="0.05" value="0.35" aria-label="Intensité du vent">
+    </label>
+    <label class="toggle"><input id="follow" type="checkbox" checked> Suivre</label>
+    <button type="button" id="metrics" class="ghost" aria-pressed="false">Mesures</button>
+  </div>
+  <div id="hud" hidden></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

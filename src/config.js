@@ -1,0 +1,35 @@
+// Valeurs « article » : Hemelrijk & Hildenbrandt 2011, tableau 1.
+// Valeurs « réglage » : choisies pour ce prototype (voir 02-simulation.md).
+export const PARAMS = {
+  // article
+  cruiseSpeed: 10, // m/s
+  mass: 0.08, // kg
+  speedTau: 1, // s
+  reactionTime: 0.05, // s
+  neighbours: 7, // n_c = 6,5 arrondi
+  hardRadius: 0.2, // m
+  separationRadius: 4, // m
+  sigma: 1.37, // m
+  blindAngle: 45, // demi-angle mort arrière, degrés
+  alignWeight: 0.5, // N
+  cohesionWeight: 1, // N
+  noiseWeight: 0.02, // N
+  criticalCentrality: 0.35,
+  roostH: 0.01, // N/m
+  roostV: 0.2, // N
+  // réglage
+  roostRadius: 96, // m (150 dans l'article ; assez large pour laisser le vol se tordre)
+  separationWeight: 1, // N
+  rollInRate: 10, // 1/s
+  rollOutRate: 4, // 1/s
+  maxRoll: 75, // degrés
+  roostHeight: 46, // m
+  flatten: 1.22, // cohésion verticale : vols aplatis, un peu plus d'épaisseur en virage
+  falconSpeed: 25, // m/s
+  alarmRadius: 12, // m
+  speedScale: 1, // multiplicateur de la vitesse de croisière
+  wind: 0.35, // intensité du vent (0 = calme)
+  pointerRadius: 26, // m
+  pointerStrength: 1.4, // N, écartement doux au passage du pointeur
+  roostWander: 34, // m, dérive lente du dortoir
+};

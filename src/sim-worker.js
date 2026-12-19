@@ -1,0 +1,62 @@
+import { Flock } from './sim.js';
+import { measure } from './metrics.js';
+
+let flock = null;
+
+function postState(doMeasure) {
+  const pos = flock.pos.slice();
+  const vel = flock.vel.slice();
+  const roll = flock.roll.slice();
+  self.postMessage({
+    type: 'state',
+    n: flock.n,
+    pos,
+    vel,
+    roll,
+    falcon: {
+      active: flock.falcon.active,
+      pos: flock.falcon.pos.slice(),
+      vel: flock.falcon.vel.slice(),
+      t: flock.falcon.t,
+    },
+    centroid: flock.centroid(),
+    meanVelocity: flock.meanVelocity(),
+    shape: flock.shape,
+    metrics: doMeasure ? measure(flock) : null,
+  }, [pos.buffer, vel.buffer, roll.buffer]);
+}
+
+self.onmessage = (event) => {
+  const msg = event.data;
+  switch (msg.type) {
+    case 'init':
+      flock = new Flock(msg.n, msg.params, msg.seed);
+      postState(false);
+      break;
+    case 'params':
+      if (flock) Object.assign(flock.p, msg.params);
+      break;
+    case 'attack':
+      if (flock) {
+        flock.attack();
+        postState(false);
+      }
+      break;
+    case 'pointer':
+      if (flock) flock.setPointer(msg.x, msg.y, msg.z, msg.active);
+      break;
+    case 'measure':
+      if (flock) postState(true);
+      break;
+    case 'step':
+      if (!flock) break;
+      if (msg.params) Object.assign(flock.p, msg.params);
+      flock.step(msg.dt);
+      postState(msg.measure);
+      break;
+    default: {
+      const exhaustive = msg.type;
+      throw new Error(`message inconnu : ${exhaustive}`);
+    }
+  }
+};
