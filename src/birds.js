@@ -114,8 +114,8 @@ const birdVertex = /* glsl */ `
     float dist = length(cameraPosition - iPos);
     float scale = uScale * mix(1.05, 1.85, smoothstep(18.0, 90.0, dist));
     local *= scale;
-    // la surface gagnée est exagérée, pour que la bande se lise de loin
-    local.xz *= 1.0 + iWave * 1.4 * smoothstep(8.0, 30.0, dist);
+    // surface gagnée calée sur une photo d'onde réelle : la bande reste grenue (voir README)
+    local.xz *= 1.0 + iWave * 1.0 * smoothstep(8.0, 30.0, dist);
     // un voisin qui frôle l'œil (vue « Être un oiseau ») ne doit pas barrer l'image
     local *= smoothstep(0.35, 1.6, dist);
 
@@ -209,9 +209,9 @@ const birdFragment = /* glsl */ `
     lit += mix(vec3(0.16, 0.1, 0.05), vec3(0.34, 0.3, 0.23), belly) * spot * (1.0 - isWing) * (1.0 - tail) * close;
     lit = mix(lit, vec3(0.045, 0.03, 0.018), vBeak); // bec sombre, comme en hiver
 
-    lit *= 1.0 - 0.95 * vWave;
-    // la brume pâlit moins la bande, pour qu'elle tranche aussi de loin
-    float fog = (1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth)) * (1.0 - 0.8 * vWave);
+    lit *= 1.0 - 0.3 * vWave;
+    // la brume pâlit un peu moins la bande
+    float fog = (1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth)) * (1.0 - 0.2 * vWave);
     lit = mix(lit, uFogColor, fog);
     gl_FragColor = vec4(lit, 1.0);
   }
