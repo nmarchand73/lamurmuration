@@ -72,7 +72,13 @@ const birdMaterial = createBirdMaterial(birdUniforms);
 const falconMesh = createFalcon();
 scene.add(falconMesh);
 
-const composer = new EffectComposer(renderer);
+// le post-traitement rend hors écran : sans ces échantillons, l'anti-crénelage serait perdu
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, {
+  type: THREE.HalfFloatType,
+  samples: 2, // 4 divisait les images par seconde par plus de deux
+}));
+composer.setSize(innerWidth, innerHeight);
+composer.renderTarget1.samples = 0; // seul le tampon de la scène est lissé
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.12, 0.32, 0.94);
 composer.addPass(bloom);

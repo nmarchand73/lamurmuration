@@ -1,88 +1,58 @@
 import * as THREE from 'three';
 
-// Étourneau low-poly : x = droite, y = haut, z = avant. Envergure ≈ 0,42 m.
+// Étourneau : x = droite, y = haut, z = avant. Envergure ≈ 0,43 m. Corps fuselé, ailes
+// triangulaires pointues, queue courte. Sommets indexés : moins de travail par oiseau.
 export function createBirdGeometry() {
-  const positions = [];
-  const normals = [];
-  const wings = [];
-
-  const addTri = (a, b, c, wing) => {
-    const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
-    const acx = c[0] - a[0], acy = c[1] - a[1], acz = c[2] - a[2];
-    let nx = aby * acz - abz * acy;
-    let ny = abz * acx - abx * acz;
-    let nz = abx * acy - aby * acx;
-    const l = Math.hypot(nx, ny, nz) || 1;
-    nx /= l; ny /= l; nz /= l;
-    for (const p of [a, b, c]) {
-      positions.push(p[0], p[1], p[2]);
-      normals.push(nx, ny, nz);
-      wings.push(wing);
-    }
+  const positions = [], normals = [], wings = [], index = [];
+  const vertex = (p, n, wing) => {
+    const l = Math.hypot(...n) || 1;
+    positions.push(...p);
+    normals.push(n[0] / l, n[1] / l, n[2] / l);
+    wings.push(wing);
+    return wings.length - 1;
   };
 
-  const nose = [0, 0.006, 0.125];
-  const crown = [0, 0.03, 0.068];
-  const belly = [0, -0.02, 0.018];
-  const left = [-0.03, 0.002, 0.012];
-  const right = [0.03, 0.002, 0.012];
-  const rump = [0, 0.012, -0.068];
-  const tailL = [-0.038, 0.005, -0.158];
-  const tailR = [0.038, 0.005, -0.158];
-  const tailC = [0, 0.008, -0.176];
-  const beak = [0, -0.001, 0.168];
-  const throat = [0, -0.012, 0.09];
-
-  addTri(nose, crown, left, 0);
-  addTri(nose, right, crown, 0);
-  addTri(nose, left, throat, 0);
-  addTri(nose, throat, right, 0);
-  addTri(throat, left, belly, 0);
-  addTri(throat, belly, right, 0);
-  addTri(crown, rump, left, 0);
-  addTri(crown, right, rump, 0);
-  addTri(left, rump, belly, 0);
-  addTri(right, belly, rump, 0);
-  addTri(nose, beak, crown, 0);
-  addTri(rump, tailL, tailC, 0);
-  addTri(rump, tailC, tailR, 0);
-  addTri(rump, tailR, tailL, 0);
-
-  const wing = (side) => {
-    const s = side;
-    const rootF = [s * 0.032, 0.008, 0.048];
-    const rootB = [s * 0.03, 0.002, -0.042];
-    const midF = [s * 0.105, 0.014, 0.018];
-    const midM = [s * 0.112, 0.01, -0.018];
-    const midB = [s * 0.108, 0.004, -0.058];
-    const tipF = [s * 0.188, 0.012, -0.008];
-    const tip = [s * 0.214, 0.008, -0.034];
-    const tipB = [s * 0.176, 0.004, -0.062];
-    if (s < 0) {
-      addTri(rootF, midF, rootB, 0.28);
-      addTri(rootB, midF, midM, 0.4);
-      addTri(rootB, midM, midB, 0.48);
-      addTri(midF, tipF, midM, 0.72);
-      addTri(midM, tipF, tip, 0.88);
-      addTri(midM, tip, tipB, 0.94);
-      addTri(midM, tipB, midB, 0.7);
-    } else {
-      addTri(rootF, rootB, midF, 0.28);
-      addTri(rootB, midM, midF, 0.4);
-      addTri(rootB, midB, midM, 0.48);
-      addTri(midF, midM, tipF, 0.72);
-      addTri(midM, tip, tipF, 0.88);
-      addTri(midM, tipB, tip, 0.94);
-      addTri(midM, midB, tipB, 0.7);
+  // corps : anneaux hexagonaux [z, rayon, hauteur] ; wing = -1 marque le bec
+  const rings = [
+    [0.128, 0.007, 0.006, -1], [0.105, 0.021, 0.008, 0], [0.072, 0.027, 0.008, 0],
+    [0.02, 0.037, 0, 0], [-0.045, 0.027, 0.002, 0], [-0.092, 0.011, 0.006, 0],
+  ];
+  const sides = 6;
+  const ids = rings.map(([z, r, y, wing]) => Array.from({ length: sides }, (_, k) => {
+    const a = (k / sides) * Math.PI * 2 + Math.PI / 2;
+    return vertex([Math.cos(a) * r, y + Math.sin(a) * r, z], [Math.cos(a), Math.sin(a), 0], wing);
+  }));
+  for (let i = 0; i < rings.length - 1; i++) {
+    for (let k = 0; k < sides; k++) {
+      const n = (k + 1) % sides;
+      index.push(ids[i][k], ids[i + 1][k], ids[i][n], ids[i][n], ids[i + 1][k], ids[i + 1][n]);
     }
-  };
-  wing(-1);
-  wing(1);
+  }
+  const beak = vertex([0, 0.001, 0.172], [0, 0, 1], -1);
+  for (let k = 0; k < sides; k++) index.push(beak, ids[0][k], ids[0][(k + 1) % sides]);
+
+  const up = [0, 1, 0];
+  const tail = [[-0.012, -0.085], [0.012, -0.085], [0.03, -0.146], [0, -0.136], [-0.03, -0.146]]
+    .map(([x, z]) => vertex([x, 0.006, z], up, 0));
+  index.push(tail[0], tail[1], tail[3], tail[1], tail[2], tail[3], tail[0], tail[3], tail[4]);
+
+  // ailes en quatre stations [envergure, bord d'attaque, bord de fuite] : elles se courbent au battement
+  const stations = [[0.024, 0.052, -0.048], [0.082, 0.05, -0.052], [0.145, 0.016, -0.05], [0.218, -0.05, -0.058]];
+  for (const s of [-1, 1]) {
+    const wing = stations.map(([x, front, back]) => {
+      const w = 0.2 + 0.8 * (x / 0.218);
+      return [vertex([s * x, 0.008, front], up, w), vertex([s * x, 0.006, back], up, w)];
+    });
+    for (let i = 0; i < stations.length - 1; i++) {
+      index.push(wing[i][0], wing[i + 1][0], wing[i][1], wing[i][1], wing[i + 1][0], wing[i + 1][1]);
+    }
+  }
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute('wing', new THREE.Float32BufferAttribute(wings, 1));
+  geometry.setIndex(index);
   return geometry;
 }
 
@@ -103,6 +73,8 @@ const birdVertex = /* glsl */ `
   varying float vSeed;
   varying float vFogDepth;
   varying float vFlash;
+  varying float vBeak;
+  varying vec3 vLocal;
 
   void main() {
     float speed = length(iVel);
@@ -119,11 +91,16 @@ const birdVertex = /* glsl */ `
     float freq = 30.0 + iSeed * 16.0;
     float phase = uTime * freq + iSeed * 37.0;
     float glide = smoothstep(0.2, 0.62, sin(uTime * (0.28 + iSeed * 0.2) + iSeed * 9.0));
-    float beat = mix(sin(phase), 0.12, glide);
+    float w = max(wing, 0.0);
+    // la pointe suit le poignet avec retard : l'aile se courbe au lieu de pivoter d'un bloc
+    float beat = mix(sin(phase - w * 1.1), 0.12, glide);
+    float upstroke = mix(max(cos(phase - w), 0.0), 0.0, glide);
+    float span = abs(position.x);
     vec3 local = position;
-    local.y += wing * abs(position.x) * beat * 1.05 * uFlap;
-    local.z += wing * abs(position.x) * beat * 0.14 * uFlap;
-    local.x += wing * sign(position.x) * abs(beat) * 0.012 * uFlap;
+    local.y += w * span * beat * 1.0 * uFlap;
+    // à la remontée, la main se replie vers l'arrière
+    local.z -= w * w * span * upstroke * 0.4 * uFlap;
+    local.x *= 1.0 - w * w * upstroke * 0.16 * uFlap;
 
     float dist = length(cameraPosition - iPos);
     float scale = uScale * mix(1.05, 1.85, smoothstep(18.0, 90.0, dist));
@@ -134,7 +111,9 @@ const birdVertex = /* glsl */ `
 
     vNormal = n;
     vWorld = world;
-    vWing = wing;
+    vWing = w;
+    vBeak = step(wing, -0.5);
+    vLocal = position;
     vSeed = iSeed;
     vFlash = abs(iRoll);
     vec4 mvPosition = viewMatrix * vec4(world, 1.0);
@@ -158,6 +137,8 @@ const birdFragment = /* glsl */ `
   varying float vSeed;
   varying float vFogDepth;
   varying float vFlash;
+  varying float vBeak;
+  varying vec3 vLocal;
 
   void main() {
     vec3 n = normalize(vNormal);
@@ -168,7 +149,7 @@ const birdFragment = /* glsl */ `
     float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 2.2);
     float underside = max(-n.y, 0.0);
 
-    vec3 base = mix(vec3(0.01, 0.012, 0.018), vec3(0.028, 0.026, 0.024), vSeed * 0.4);
+    vec3 base = mix(vec3(0.008, 0.009, 0.014), vec3(0.02, 0.018, 0.017), vSeed);
     vec3 lit = base;
     lit += uSkyColor * (0.035 + 0.045 * hemi);
     lit += uGroundColor * 0.025 * (1.0 - hemi);
@@ -176,12 +157,18 @@ const birdFragment = /* glsl */ `
     lit += uSunColor * wrap * 0.018;
 
     // flash d'aile : le dessous s'éclaire quand l'oiseau s'incline
-    lit += vec3(0.22, 0.18, 0.16) * underside * vWing * (0.18 + 0.7 * vFlash);
+    lit += vec3(0.07, 0.055, 0.05) * underside * vWing * (0.2 + 0.6 * vFlash);
 
     float flash = pow(max(dot(n, normalize(uSunDir + viewDir)), 0.0), 16.0);
     vec3 irid = mix(vec3(0.08, 0.22, 0.16), vec3(0.22, 0.08, 0.28), 0.5 + 0.5 * sin(vSeed * 12.0 + n.x * 4.0));
-    lit += irid * (rim * 0.32 + flash * 0.8) * uIridescence * (0.3 + 0.7 * vWing);
-    lit += uSunColor * rim * 0.07;
+    lit += irid * (rim * 0.12 + flash * 0.45) * uIridescence * (1.0 - 0.6 * vWing);
+    lit += uSunColor * rim * 0.035;
+
+    // plumage d'hiver moucheté, visible seulement de près
+    vec3 cell = floor(vLocal * 190.0);
+    float dot_ = step(0.86, fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453));
+    lit += vec3(0.16, 0.13, 0.09) * dot_ * (1.0 - step(0.05, vWing)) * (1.0 - smoothstep(8.0, 30.0, vFogDepth));
+    lit = mix(lit, vec3(0.045, 0.03, 0.018), vBeak); // bec sombre, comme en hiver
 
     float fog = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
     lit = mix(lit, uFogColor, fog);
