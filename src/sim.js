@@ -236,14 +236,22 @@ export class Flock {
     const c = this.centroid();
     const f = this.falcon;
     const a = this.rand() * Math.PI * 2;
-    f.pos = [c[0] + Math.cos(a) * 45, c[1] + 22, c[2] + Math.sin(a) * 45];
-    const d = [c[0] - f.pos[0], c[1] - f.pos[1], c[2] - f.pos[2]];
-    const l = Math.hypot(...d);
-    f.vel = d.map((v) => (v / l) * this.p.falconSpeed);
+    // il arrive déjà haut : le premier piqué suit aussitôt
+    f.pos = [c[0] + Math.cos(a) * 40, c[1] + this.p.falconHeight + 5, c[2] + Math.sin(a) * 40];
+    f.vel = [-Math.cos(a) * 20, 0, -Math.sin(a) * 20];
     f.t = this.p.huntTime;
     f.active = true;
     f.passes = 0;
+    f.bank = 0;
+    f.fold = 0;
+    f.flap = 1;
+    this.setPhase('monte');
     this.chooseTarget();
+  }
+
+  setPhase(phase) {
+    this.falcon.phase = phase;
+    this.falcon.phaseTime = 0;
   }
 
   // parmi quelques oiseaux tirés au sort : le plus exposé (au bord) et le plus proche
@@ -256,46 +264,79 @@ export class Flock {
       const score = this.border[i] * 40 - d;
       if (score > best) { best = score; f.target = i; }
     }
-    f.climb = 0;
-    f.dive = 0;
   }
 
+  // Cycle de chasse : monte (ailes battantes), pique (ailes repliées), ressource (remontée
+  // sur l'élan). La vitesse vient de l'énergie : poussée, traînée et pente.
   stepFalcon(dt) {
     const f = this.falcon;
     if (!f.active) return;
-    const { falconSpeed, falconAccel } = this.p;
+    const p = this.p;
     const i = f.target;
-    let want;
-    if (f.climb > 0) {
-      // ressource : droit devant et vers le haut avant de repiquer
-      f.climb -= dt;
-      const h = Math.hypot(f.vel[0], f.vel[2]) || 1;
-      want = [f.vel[0] / h, 0.6, f.vel[2] / h];
-      if (f.climb <= 0) this.chooseTarget();
-    } else {
-      // interception : viser là où l'oiseau sera
-      const to = [0, 1, 2].map((k) => this.pos[i * 3 + k] - f.pos[k]);
-      const d = Math.hypot(...to);
-      const lead = Math.min(1, d / falconSpeed);
-      want = to.map((v, k) => v + this.vel[i * 3 + k] * lead);
-      f.dive += dt;
-      if (d < 3 || f.dive > 6) {
-        if (d < 3) f.passes++;
-        f.climb = 1.2;
+    const to = [0, 1, 2].map((k) => this.pos[i * 3 + k] - f.pos[k]);
+    const dist = Math.hypot(...to);
+    let speed = Math.hypot(...f.vel) || 1;
+    const u = f.vel.map((v) => v / speed);
+    f.phaseTime += dt;
+
+    let want, flap = 0, fold = 0;
+    if (f.phase === 'monte') {
+      // gagner de la hauteur en restant à distance d'attaque de la cible
+      const h = Math.hypot(to[0], to[2]) || 1;
+      const back = h < 15 ? -1 : 1;
+      const rise = Math.max(-0.4, Math.min(0.7, (to[1] + p.falconHeight) / 20));
+      want = [(to[0] / h) * back, rise, (to[2] / h) * back];
+      flap = 1;
+      if (-to[1] > p.falconHeight * 0.75 || f.phaseTime > 8) {
+        this.chooseTarget();
+        this.setPhase('pique');
       }
+    } else if (f.phase === 'pique') {
+      // interception : viser là où l'oiseau sera
+      const lead = Math.min(1, dist / speed);
+      want = to.map((v, k) => v + this.vel[i * 3 + k] * lead);
+      fold = 1;
+      const ahead = to[0] * u[0] + to[1] * u[1] + to[2] * u[2];
+      // distance au segment parcouru pendant ce pas : à 50 m/s on saute la cible
+      const near = Math.max(0, Math.min(speed * dt, ahead));
+      const miss = Math.hypot(...to.map((v, k) => v - u[k] * near));
+      if (miss < 3) f.passes++;
+      if (miss < 3 || (ahead < 0 && f.phaseTime > 0.5) || f.pos[1] < 14 || f.phaseTime > 6) {
+        this.setPhase('ressource');
+      }
+    } else {
+      const h = Math.hypot(u[0], u[2]) || 1;
+      want = [u[0] / h, 0.8, u[2] / h];
+      if (f.phaseTime > 1.6) this.setPhase('monte');
     }
+
+    // virage : la trajectoire ne tourne pas plus vite que l'accélération maximale ne le permet
     const l = Math.hypot(...want) || 1;
-    // le faucon ne peut pas virer plus sec que son accélération maximale
-    const acc = want.map((v, k) => ((v / l) * falconSpeed - f.vel[k]) / 0.3);
-    const a = Math.hypot(...acc);
-    const scale = a > falconAccel ? falconAccel / a : 1;
-    for (let k = 0; k < 3; k++) f.vel[k] += acc[k] * scale * dt;
-    const speed = Math.hypot(...f.vel) || 1;
+    const goal = want.map((v) => v / l);
+    const cos = Math.max(-1, Math.min(1, u[0] * goal[0] + u[1] * goal[1] + u[2] * goal[2]));
+    const angle = Math.acos(cos);
+    const turn = Math.min(angle, (p.falconAccel / speed) * dt, angle * dt * 6);
+    const side = goal.map((v, k) => v - u[k] * cos);
+    const sl = Math.hypot(...side);
+    const dir = sl > 1e-6 ? u.map((v, k) => v * Math.cos(turn) + (side[k] / sl) * Math.sin(turn)) : u;
+
+    const drag = fold ? p.falconDiveDrag : p.falconDrag;
+    speed += (p.falconThrust * flap - drag * speed * speed - G * dir[1]) * dt;
+    speed = Math.max(12, Math.min(55, speed));
     for (let k = 0; k < 3; k++) {
-      f.vel[k] *= falconSpeed / speed;
+      f.vel[k] = dir[k] * speed;
       f.pos[k] += f.vel[k] * dt;
     }
     f.pos[1] = Math.max(8, f.pos[1]);
+
+    // pour le dessin : inclinaison dans le virage, ailes
+    const yawRate = Math.atan2(u[2] * dir[0] - u[0] * dir[2], u[0] * dir[0] + u[2] * dir[2]) / dt;
+    const bank = Math.max(-1.3, Math.min(1.3, Math.atan((yawRate * speed) / G)));
+    const ease = Math.min(1, dt * 6);
+    f.bank += (bank - f.bank) * ease;
+    f.flap += (flap - f.flap) * ease;
+    f.fold += (fold - f.fold) * ease;
+
     f.t -= dt;
     if (f.t <= 0) f.active = false;
   }

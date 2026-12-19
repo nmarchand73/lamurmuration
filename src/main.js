@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createFalcon } from './falcon.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -12,7 +13,6 @@ import {
   bindFlockAttributes,
   createBirdGeometry,
   createBirdMaterial,
-  createFalconMaterial,
   makeSeeds,
 } from './birds.js';
 import { createWorld, FOG_COLOR, FOG_DENSITY, SUN_DIR } from './world.js';
@@ -69,9 +69,7 @@ const birdUniforms = {
 };
 const birdMaterial = createBirdMaterial(birdUniforms);
 
-const falconGeometry = createBirdGeometry();
-const falconMesh = new THREE.Mesh(falconGeometry, createFalconMaterial());
-falconMesh.scale.setScalar(7.5);
+const falconMesh = createFalcon();
 scene.add(falconMesh);
 
 const composer = new EffectComposer(renderer);
@@ -208,6 +206,8 @@ function rebuild() {
   setView();
 }
 
+let wingPhase = 0;
+
 // vue Faucon : la caméra se tient derrière lui et un peu au-dessus.
 // On impose position et visée à chaque image (le suivi du vol les déplace avant).
 let chasing = false;
@@ -219,8 +219,9 @@ function chaseFalcon(dt) {
     chasing = false;
     return;
   }
+  // en piqué la caméra passe au-dessus
   chaseWanted.set(f.vel[0], 0, f.vel[2]).normalize().multiplyScalar(-24);
-  chaseWanted.y = 7.5;
+  chaseWanted.y = 7.5 - (f.vel[1] / Math.hypot(...f.vel)) * 8;
   // seul le décalage est lissé : le faucon reste au centre de l'image
   chaseOffset.lerp(chaseWanted, chasing ? Math.min(1, dt * 3) : 1);
   controls.target.fromArray(f.pos);
@@ -466,6 +467,10 @@ renderer.setAnimationLoop((now) => {
     falconMesh.position.fromArray(f.pos);
     // lookAt oriente l'axe +z (le bec) vers la cible
     falconMesh.lookAt(f.pos[0] + f.vel[0], f.pos[1] + f.vel[1], f.pos[2] + f.vel[2]);
+    // signe négatif : l'aile intérieure au virage s'abaisse ; en piqué le roulis s'efface
+    falconMesh.rotateZ(-(f.bank || 0) * (1 - (f.fold || 0) * 0.7));
+    wingPhase += dt * 24; // ≈ 4 battements par seconde
+    falconMesh.userData.pose(wingPhase, f.flap ?? 1, f.fold || 0);
   }
 
   pointerPlane.constant = -follow.y;

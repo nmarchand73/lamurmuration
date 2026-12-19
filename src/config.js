@@ -30,9 +30,13 @@ export const PARAMS = {
   maxRoll: 75, // degrés
   roostHeight: 46, // m
   flatten: 1.22, // cohésion verticale : vols aplatis, un peu plus d'épaisseur en virage
-  falconSpeed: 25, // m/s
+  // vol du faucon : choix du projet, pas des mesures
+  falconThrust: 12, // m/s², poussée des battements d'ailes
+  falconDrag: 0.01, // 1/m, ailes ouvertes (≈ 35 m/s au plus en palier)
+  falconDiveDrag: 0.0032, // 1/m, ailes repliées (piqué limité à 55 m/s)
   falconAccel: 60, // m/s², limite de virage du faucon
-  huntTime: 20, // s, durée d'une chasse
+  falconHeight: 65, // m au-dessus de la cible avant de piquer
+  huntTime: 30, // s, durée d'une chasse
   alarmRadius: 12, // m
   spectacle: false, // formes chorégraphiées (ruban, vide, scission)
   waveSpeed: 0, // inertie de virage : 0 = désactivée

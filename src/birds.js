@@ -199,13 +199,6 @@ export function createBirdMaterial(uniforms) {
   });
 }
 
-export function createFalconMaterial() {
-  return new THREE.MeshBasicMaterial({
-    color: 0xc2501c, // roux, pour le distinguer des étourneaux
-    side: THREE.DoubleSide,
-  });
-}
-
 export function bindFlockAttributes(geometry, pos, vel, roll, seeds) {
   const iPos = new THREE.InstancedBufferAttribute(pos, 3);
   const iVel = new THREE.InstancedBufferAttribute(vel, 3);
