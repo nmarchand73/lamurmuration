@@ -10,7 +10,19 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
   await page.getByRole('button', { name: 'Proche' }).click();
   await expect(page.getByRole('button', { name: 'Proche' })).toHaveAttribute('aria-pressed', 'true');
 
-  await page.getByRole('button', { name: 'Faucon' }).click();
+  await page.getByRole('button', { name: 'Suivre le faucon' }).click();
+  await expect.poll(async () => page.evaluate(() => window.murmuration.flock.falcon.active)).toBe(true);
+  await expect.poll(async () => page.evaluate(() => {
+    const c = window.murmuration.camera, f = window.murmuration.flock.falcon.pos;
+    return Math.hypot(c.x - f[0], c.y - f[1], c.z - f[2]);
+  })).toBeLessThan(30);
+  // le faucon doit être au milieu de l'image, pas seulement proche
+  await expect.poll(async () => page.evaluate(() => {
+    const t = window.murmuration.target, f = window.murmuration.flock.falcon.pos;
+    return Math.hypot(t.x - f[0], t.y - f[1], t.z - f[2]);
+  })).toBeLessThan(3);
+
+  await page.getByRole('button', { name: 'Faucon', exact: true }).click();
   await expect.poll(async () => page.evaluate(() => window.murmuration.flock.falcon.active)).toBe(true);
 
   await page.getByRole('button', { name: 'Pause' }).click();

@@ -208,6 +208,26 @@ function rebuild() {
   setView();
 }
 
+// vue Faucon : la caméra se tient derrière lui et un peu au-dessus.
+// On impose position et visée à chaque image (le suivi du vol les déplace avant).
+let chasing = false;
+const chaseOffset = new THREE.Vector3(), chaseWanted = new THREE.Vector3();
+function chaseFalcon(dt) {
+  const f = renderState.falcon;
+  if (ui.view !== 'faucon' || !f.active) {
+    if (chasing && ui.view === 'faucon') setView(); // chasse finie : retour sur le vol
+    chasing = false;
+    return;
+  }
+  chaseWanted.set(f.vel[0], 0, f.vel[2]).normalize().multiplyScalar(-16);
+  chaseWanted.y = 5;
+  // seul le décalage est lissé : le faucon reste au centre de l'image
+  chaseOffset.lerp(chaseWanted, chasing ? Math.min(1, dt * 3) : 1);
+  controls.target.fromArray(f.pos);
+  camera.position.copy(controls.target).add(chaseOffset);
+  chasing = true;
+}
+
 const lift = () => (ui.view === 'sol' ? 24 : 0);
 // vue Sol : la caméra reste sur l'eau, sinon elle finit dans les roseaux de la rive
 const SHORE_LIMIT = 100;
@@ -234,6 +254,9 @@ function setView() {
       break;
     case 'cinema':
       camera.position.set(follow.x + 58, follow.y + 7, follow.z + 34);
+      break;
+    case 'faucon': // pendant la chasse, chaseFalcon prend le relais
+      camera.position.set(follow.x + 22, follow.y + 4, follow.z + 28);
       break;
     default: {
       const exhaustive = ui.view;
@@ -307,7 +330,10 @@ for (const btn of viewButtons) {
   btn.addEventListener('click', () => {
     ui.view = btn.dataset.view;
     for (const other of viewButtons) other.setAttribute('aria-pressed', String(other === btn));
+    chasing = false;
     setView();
+    // rien à suivre sans faucon : on lance la chasse
+    if (ui.view === 'faucon' && !renderState.falcon.active) falconBtn.click();
   });
 }
 
@@ -479,6 +505,7 @@ renderer.setAnimationLoop((now) => {
     camera.position.y = follow.y + 6 + Math.sin(cinemaAngle * 0.7) * 5;
   }
 
+  chaseFalcon(dt);
   controls.update();
   keepOffShore();
   world.update(camera, birdUniforms.uTime.value);
@@ -528,5 +555,9 @@ window.murmuration = {
   get ui() { return ui; },
   get camera() {
     return { x: camera.position.x, y: camera.position.y, z: camera.position.z };
+  },
+  get target() {
+    const t = controls.target;
+    return { x: t.x, y: t.y, z: t.z };
   },
 };
