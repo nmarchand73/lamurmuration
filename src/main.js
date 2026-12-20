@@ -174,12 +174,33 @@ let pendingTime = 0; // temps simulé pas encore envoyé au calcul
 let measureDue = false; // les mesures coûtent cher : une fois par seconde
 // au-delà, la simulation ralentit plutôt que de devenir instable
 const MAX_STEP = 1 / 30; // à 50 ms, avec l'inertie de virage (par défaut), le vol se disloque
-const identity = new THREE.Matrix4();
 
 function showCensus(counts) {
   const el = document.getElementById('census');
   const text = formatCensus(counts);
   if (el.textContent !== text) el.textContent = text;
+}
+
+// Le calcul ne finit pas toujours dans le temps d'une image : entre deux résultats on prolonge
+// les trajectoires, sinon les oiseaux (et la caméra qui les suit) se figent puis sautent.
+let latest = null; // dernier résultat du worker
+let sentTime = 0, stateTime = 0, shownTime = 0; // temps simulé : envoyé, reçu, affiché
+let shownPos = new Float32Array(0);
+
+function extrapolate(dt) {
+  if (!latest) return;
+  shownTime = Math.min(Math.max(shownTime + dt, stateTime), stateTime + 0.05);
+  const lag = shownTime - stateTime;
+  const { pos, vel, falcon, n } = latest;
+  if (shownPos.length !== n * 3) shownPos = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i += 3) {
+    const t = pos[i + 1] > 0 ? lag : 0; // les couchés restent où ils sont
+    shownPos[i] = pos[i] + vel[i] * t;
+    shownPos[i + 1] = pos[i + 1] + vel[i + 1] * t;
+    shownPos[i + 2] = pos[i + 2] + vel[i + 2] * t;
+  }
+  renderState.pos = shownPos;
+  renderState.falcon = { ...falcon, pos: falcon.pos.map((x, a) => x + falcon.vel[a] * (falcon.active ? lag : 0)) };
 }
 
 function applyState(state) {
@@ -203,10 +224,17 @@ function startWorker() {
   worker = new Worker(new URL('./sim-worker.js', import.meta.url), { type: 'module' });
   workerBusy = false;
   pendingTime = 0;
+  latest = null;
+  sentTime = stateTime = shownTime = 0;
   worker.onmessage = (event) => {
     if (event.data.type !== 'state') return;
     applyState(event.data);
-    workerBusy = false;
+    latest = event.data;
+    // les réponses aux boutons (faucon, coucher) ne font pas avancer le temps
+    if (event.data.reply) {
+      stateTime = sentTime;
+      workerBusy = false;
+    }
   };
   worker.postMessage({
     type: 'init',
@@ -499,6 +527,7 @@ renderer.setAnimationLoop((now) => {
       pendingTime = Math.min(pendingTime + real, MAX_STEP);
       if (!workerBusy) {
         workerBusy = true;
+        sentTime += pendingTime;
         worker.postMessage({
           type: 'step',
           dt: pendingTime,
@@ -538,6 +567,7 @@ renderer.setAnimationLoop((now) => {
     }
   }
 
+  if (worker) extrapolate(ui.pause ? 0 : dt);
   const f = renderState.falcon;
   falconMesh.visible = f.active;
   if (f.active) {

@@ -1,30 +1,28 @@
 // Mise en scène : chaque vue déroule son scénario (cinema.js) et l'on passe de l'une à l'autre
-// en glissant. Tourner à la souris reprend la main. « Oiseau » est à part (ride.js).
+// par une coupe et un fondu depuis le noir : un glissement frôlait le sujet et fouettait l'image. Tourner à la souris reprend la main. « Oiseau » est à part (ride.js).
 import * as THREE from 'three';
 import { groundAt } from './terrain.js';
 import { createMontage } from './cinema.js';
 
-const BLEND = 1.6; // s, passage d'une vue à l'autre
+const FADE = 0.45; // s, fondu depuis le noir quand on change de vue
+const OPENING = 1.6; // s, ouverture du Cinéma
 
 const clamp = THREE.MathUtils.clamp;
-const ease = (t) => t * t * (3 - 2 * t);
 const rate = (dt, k) => 1 - Math.exp(-dt * k); // lissage indépendant de la cadence d'images
 
 export function createDirector(camera, controls, { still = false } = {}) {
   let view = 'sol';
   let taken = false; // l'utilisateur a pris la main : on suit sans recadrer
-  let blend = 1;
   let spread = 30, fov = 48;
   const montage = createMontage({ still });
-  let dark = 0; // 1 → 0 : ouverture au noir de la séquence
+  let dark = 0, fading = FADE; // dark : 1 → 0 pendant le fondu
 
   const focus = new THREE.Vector3(), speed = new THREE.Vector3(), previous = new THREE.Vector3();
   const subject = new THREE.Vector3(), followed = new THREE.Vector3();
   const goal = { pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 48 };
-  const from = { pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 48 };
   const samples = [];
 
-  controls.addEventListener('start', () => { taken = true; blend = 1; followed.copy(controls.target); });
+  controls.addEventListener('start', () => { taken = true; followed.copy(controls.target); });
 
   // suivi sans à-coups : ressort amorti vers le point visé, un peu en avant du vol
   function follow(dt, state) {
@@ -83,13 +81,12 @@ export function createDirector(camera, controls, { still = false } = {}) {
       speed.set(0, 0, 0);
     },
     setView(next) {
-      from.pos.copy(camera.position);
-      from.target.copy(controls.target);
-      from.fov = camera.fov;
-      // la vue subjective coupe net, les autres glissent
-      // le Cinéma s'ouvre au noir, la vue subjective coupe net, les autres glissent
-      blend = next === 'oiseau' || next === 'cinema' || view === 'oiseau' || still ? 1 : 0;
-      dark = next === 'cinema' && !still ? 1 : 0;
+      // l'élan d'un tour de souris ne doit pas se poursuivre dans la vue suivante
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = true;
+      fading = next === 'cinema' ? OPENING : FADE;
+      dark = still ? 0 : 1;
       view = next;
       taken = false;
       montage.reset(view);
@@ -100,7 +97,7 @@ export function createDirector(camera, controls, { still = false } = {}) {
     },
     update(dt, state, { tracking, paused }) {
       dt = Math.min(dt, 0.05);
-      dark = Math.max(0, dark - dt / 1.6);
+      dark = Math.max(0, dark - dt / fading);
       if (tracking) {
         follow(dt, state);
         measureSpread(dt, state);
@@ -114,14 +111,12 @@ export function createDirector(camera, controls, { still = false } = {}) {
         }
         if (taken) goal.pos.copy(camera.position);
       } else held(dt, state);
-      blend = Math.min(1, blend + dt / BLEND);
-      const k = ease(blend);
-      camera.position.lerpVectors(from.pos, goal.pos, k);
+      camera.position.copy(goal.pos);
       // la caméra ne passe pas sous les collines
       camera.position.y = Math.max(camera.position.y, groundAt(camera.position.x, camera.position.z) + 2.5);
-      controls.target.lerpVectors(from.target, goal.target, k);
+      controls.target.copy(goal.target);
       fov += (goal.fov - fov) * rate(dt, 4);
-      camera.fov = from.fov + (fov - from.fov) * k;
+      camera.fov = fov;
       camera.updateProjectionMatrix();
     },
   };

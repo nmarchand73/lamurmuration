@@ -37,13 +37,15 @@ function askNeighbours(dt) {
   });
 }
 
-function postState(doMeasure) {
+// reply : réponse à un calcul demandé, le main peut envoyer le suivant
+function postState(doMeasure, reply = false) {
   const pos = flock.pos.slice();
   const vel = flock.vel.slice();
   const roll = flock.bank.slice();
   const agit = flock.agit.slice();
   self.postMessage({
     type: 'state',
+    reply,
     n: flock.n,
     pos,
     vel,
@@ -103,13 +105,13 @@ self.onmessage = (event) => {
       if (flock) flock.setPointer(msg.x, msg.y, msg.z, msg.active);
       break;
     case 'measure':
-      if (flock) postState(true);
+      if (flock) postState(true, true);
       break;
     case 'step':
       if (!flock) break;
       if (msg.params) Object.assign(flock.p, msg.params);
       flock.step(msg.dt);
-      postState(msg.measure);
+      postState(msg.measure, true);
       askNeighbours(msg.dt);
       break;
     default: {

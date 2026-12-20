@@ -105,6 +105,19 @@ export function createMontage({ still = false } = {}) {
     across.crossVectors(toSun, UP).multiplyScalar(side);
   }
 
+  // cap du faucon vu par la caméra : à vitesse de rotation limitée, sinon elle fouette autour
+  // de lui quand il bascule au sommet d'un piqué
+  let bearing = 0, slope = 0;
+  function steer(dt, falcon, fresh) {
+    const [x, y, z] = falcon.vel;
+    const wanted = Math.atan2(z, x), climb = y / (Math.hypot(x, y, z) || 1);
+    if (fresh) { bearing = wanted; slope = climb; return; }
+    const off = Math.atan2(Math.sin(wanted - bearing), Math.cos(wanted - bearing));
+    bearing += clamp(off, -1.5 * dt, 1.5 * dt); // rad/s
+    slope += (climb - slope) * (1 - Math.exp(-dt * 3));
+  }
+  const heading = (out) => out.set(Math.cos(bearing), 0, Math.sin(bearing));
+
   const fieldNear = (p) => FIELDS.reduce((best, f) => (
     Math.hypot(p.x - f[0], p.z - f[1]) < Math.hypot(p.x - best[0], p.z - best[1]) ? f : best));
 
@@ -241,7 +254,7 @@ export function createMontage({ still = false } = {}) {
     // faucon au téléobjectif, de trois quarts au-dessus pour voir ses ailes
     traque({ state }, goal, t) {
       const f = state.falcon;
-      want.set(f.vel[0], 0, f.vel[2]).normalize();
+      heading(want);
       across.crossVectors(want, UP).multiplyScalar(side);
       goal.target.fromArray(f.pos);
       goal.pos.copy(goal.target).addScaledVector(across, 11).addScaledVector(want, -9 + t * 8);
@@ -253,7 +266,7 @@ export function createMontage({ still = false } = {}) {
     attaque({ state }, goal, t) {
       const f = state.falcon;
       goal.target.fromArray(f.pos);
-      want.fromArray(f.vel).normalize();
+      heading(want).multiplyScalar(Math.sqrt(1 - slope * slope)).y = slope;
       across.crossVectors(want, UP).normalize();
       goal.pos.copy(goal.target).addScaledVector(want, 9 - t * 3).addScaledVector(across, side * (7 - t * 2));
       goal.pos.y += 3.5;
@@ -363,20 +376,20 @@ export function createMontage({ still = false } = {}) {
     },
     // à l'épaule du faucon ; en piqué la caméra passe au-dessus, le champ s'ouvre avec la vitesse
     epaule({ state }, goal) {
-      const v = state.falcon.vel, s = Math.hypot(...v) || 1;
-      want.set(v[0], 0, v[2]).normalize();
+      const s = Math.hypot(...state.falcon.vel);
+      heading(want);
       across.crossVectors(want, UP).multiplyScalar(side);
       goal.target.fromArray(state.falcon.pos);
       // de trois quarts : dans l'axe de la queue il ne serait qu'un point
       goal.pos.copy(goal.target).addScaledVector(want, -8).addScaledVector(across, 6);
-      goal.pos.y += 4 - (v[1] / s) * 4;
+      goal.pos.y += 4 - slope * 4;
       above(goal.pos, 3);
       goal.fov = 32 + clamp((s - 20) * 0.5, 0, 10);
     },
     // téléobjectif de profil, à sa hauteur
     serre({ state }, goal, t) {
       const f = state.falcon;
-      want.set(f.vel[0], 0, f.vel[2]).normalize();
+      heading(want);
       across.crossVectors(want, UP).multiplyScalar(side);
       goal.target.fromArray(f.pos);
       goal.pos.copy(goal.target).addScaledVector(across, 20).addScaledVector(want, 6 - t * 12);
@@ -453,6 +466,7 @@ export function createMontage({ still = false } = {}) {
         fresh = true;
       }
       if (!still) age += dt;
+      steer(dt, state.falcon, fresh);
       const t = clamp(age / length, 0, 1);
       if (fresh) {
         findGap(ctx);
