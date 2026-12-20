@@ -51,12 +51,14 @@ export const PARAMS = {
   waveDuration: 0.8, // s, roulis aller et retour ; règle l'épaisseur de la bande
   waveRefractory: 2.5, // s avant de pouvoir recommencer : l'onde ne revient pas en arrière
   waveCalm: 8, // s en moyenne entre deux ondes sans faucon ; 0 les supprime
-  alarmRadius: 12, // m
+  alarmRadius: 30, // m, distance à laquelle on fuit le faucon
   // virages spontanés
   turnEvery: 9, // s en moyenne entre deux virages ; 0 les supprime
   turnShare: 0.03, // part du vol qui lance le virage
   turnRate: 2, // rad/s imposés aux initiateurs
   turnTime: 1, // s
+  splitShare: 0, // part des virages lancés par les deux bouts en sens contraires
+  fleeForce: 16, // N, fuite au plus près du faucon
   spectacle: false, // formes chorégraphiées (ruban, vide, scission)
   waveSpeed: INERTIA_WAVE_SPEED, // inertie de virage (case « Inertie ») ; 0 = sans
   spinDamping: 1.5, // 1/s, amortissement du taux de virage

@@ -810,7 +810,7 @@ export class Flock {
       return;
     }
     if (this.turn) {
-      for (const i of this.turn.birds) if (state[i] === 0) this.spin[i] = this.turn.rate;
+      for (const { birds, rate } of this.turn.groups) for (const i of birds) if (state[i] === 0) this.spin[i] = rate;
       this.turn.left -= dt;
       if (this.turn.left <= 0) this.turn = null;
       return;
@@ -821,26 +821,39 @@ export class Flock {
     const u = (k) => ((this.turnCount * 41 + k) * 0.6180339887) % 1;
     this.turnCount++;
     this.nextTurn = p.turnEvery * (0.6 + 0.8 * u(1));
-    // l'extrémité : le plus éloigné du centre parmi quelques oiseaux tirés au sort
+    // une extrémité : le plus éloigné d'un point parmi quelques oiseaux tirés au sort
     const [cx, , cz] = this.centroid();
-    let tip = -1, far = -1;
-    for (let k = 2; k < 40; k++) {
-      const i = Math.floor(u(k) * n);
-      const d = (this.pos[i * 3] - cx) ** 2 + (this.pos[i * 3 + 2] - cz) ** 2;
-      if (state[i] === 0 && d > far) { far = d; tip = i; }
-    }
-    if (tip < 0) return;
+    const tipFrom = (x, z, from) => {
+      let tip = -1, far = -1;
+      for (let k = from; k < from + 38; k++) {
+        const i = Math.floor(u(k) * n);
+        const d = (this.pos[i * 3] - x) ** 2 + (this.pos[i * 3 + 2] - z) ** 2;
+        if (state[i] === 0 && d > far) { far = d; tip = i; }
+      }
+      return tip;
+    };
     const size = Math.max(10, Math.round(this.flying * p.turnShare));
-    const birds = new Set([tip]);
-    for (const i of birds) {
-      for (let m = 0; m < this.nbCount[i] && birds.size < size; m++) birds.add(this.nb[i * K + m]);
-      if (birds.size >= size) break;
-    }
+    const around = (tip) => {
+      const birds = new Set([tip]);
+      for (const i of birds) {
+        for (let m = 0; m < this.nbCount[i] && birds.size < size; m++) birds.add(this.nb[i * K + m]);
+        if (birds.size >= size) break;
+      }
+      return [...birds];
+    };
+    const tip = tipFrom(cx, cz, 2);
+    if (tip < 0) return;
     // loin du dortoir on vire vers lui, sinon d'un côté ou de l'autre
     const dx = this.roostX - cx, dz = this.roostZ - cz;
     const home = Math.sign(this.meanVx * dz - this.meanVz * dx) || 1;
-    const side = Math.hypot(dx, dz) > p.roostRadius * 0.5 || u(40) < 0.5 ? home : -home;
-    this.turn = { birds: [...birds], rate: side * p.turnRate, left: p.turnTime };
+    const side = Math.hypot(dx, dz) > p.roostRadius * 0.5 || u(100) < 0.5 ? home : -home;
+    const groups = [{ birds: around(tip), rate: side * p.turnRate }];
+    // parfois l'autre bout part à l'opposé : le vol s'étire en ruban, se scinde, puis se rejoint
+    if (u(101) < p.splitShare) {
+      const other = tipFrom(this.pos[tip * 3], this.pos[tip * 3 + 2], 50);
+      if (other >= 0) groups.push({ birds: around(other), rate: -side * p.turnRate });
+    }
+    this.turn = { groups, left: p.turnTime };
   }
 
   step(dt) {
@@ -1044,7 +1057,7 @@ export class Flock {
         const rx = x - falcon.pos[0], ry = y - falcon.pos[1], rz = z - falcon.pos[2];
         const d = len(rx, ry, rz);
         if (d < p.alarmRadius) {
-          const w = (1 - d / p.alarmRadius) * 3;
+          const w = (1 - d / p.alarmRadius) * p.fleeForce;
           fx += (rx / d) * w; fy += (ry / d) * w; fz += (rz / d) * w;
           if (this.alarm[i] === 0) {
             this.alarm[i] = ALARM_TIME;

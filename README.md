@@ -106,6 +106,10 @@ En moyenne toutes les 9 s, quelques oiseaux d'une extrémité (3 % du vol) chang
 
 Les ailes battent 10 à 13 fois par seconde ([13,3 mesurés en soufflerie à 12 m/s](https://arxiv.org/pdf/1503.00166), vu en extraits de recherche), coupées de planés.
 
+## Trous et scissions
+
+Les oiseaux fuient le faucon dès 30 m (`alarmRadius`), avec une force de 16 N au plus près (`fleeForce`) : le vol s'ouvre autour de lui et se coupe parfois en deux. Mesuré sur une chasse à 30 000 : un vide jusqu'à 28 m autour du faucon, le vol scindé 60 % du temps, puis entièrement reformé. Avec peu d'oiseaux, un groupe détaché peut mettre jusqu'à 4 minutes à rentrer. Le faucon approche aussi ses proies moins souvent : 1 à 3 passes à moins de 3 m par chasse, au lieu de 4 ou 5. Ces valeurs sont des réglages du projet, choisis pour l'effet, pas des mesures de terrain.
+
 ## Mesures
 
 Le vol compte 30 000 oiseaux, l'ordre de grandeur d'un dortoir d'hiver moyen. Sous l'heure, un compteur dit combien sont en vol, au champ ou au dortoir.
