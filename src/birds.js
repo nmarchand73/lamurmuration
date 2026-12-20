@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createGaits } from './flight.js';
 
 // Étourneau : x = droite, y = haut, z = avant. Envergure ≈ 0,43 m. Corps fuselé, ailes
 // triangulaires pointues, queue courte. Sommets indexés : moins de travail par oiseau.
@@ -103,6 +104,7 @@ const birdVertex = /* glsl */ `
   attribute float iRoll;
   attribute float iSeed;
   attribute float iWave;
+  attribute vec3 iGait; // phase du battement, ampleur, repli (flight.js)
   attribute float wing;
 
   uniform float uTime;
@@ -133,25 +135,24 @@ const birdVertex = /* glsl */ `
     vec3 r2 = right * c + up * s;
     vec3 u2 = up * c - right * s;
 
-    // 10 à 13 battements par seconde (13,3 mesurés en soufflerie à 12 m/s)
-    float freq = 63.0 + iSeed * 19.0;
-    float phase = uTime * freq + iSeed * 37.0;
-    float glide = smoothstep(0.2, 0.62, sin(uTime * (0.28 + iSeed * 0.2) + iSeed * 9.0));
     float w = max(wing, 0.0);
-    // la pointe suit le poignet avec retard : l'aile se courbe au lieu de pivoter d'un bloc
-    float beat = mix(sin(phase - w * 1.1), 0.12, glide);
-    float upstroke = mix(max(cos(phase - w), 0.0), 0.0, glide);
-    // au sol (vitesse de marche) : ailes repliées le long du corps
-    float walking = 1.0 - step(1.5, speed);
     float span = abs(position.x);
+    // cycle : la descente (45 %) est plus brève que la remontée ; la pointe suit avec retard
+    float u = fract(iGait.x - w * 0.16);
+    float down = step(u, 0.45);
+    float stroke = mix(-cos(3.14159 * (u - 0.45) / 0.55), cos(3.14159 * u / 0.45), down);
+    // 28 cm d'amplitude en bout d'aile, mesurés ; sans battre, ailes à peine relevées
+    float angle = mix(0.1, stroke * 0.82, iGait.y) * uFlap * step(0.001, w);
+    float upstroke = (1.0 - down) * sin(3.14159 * clamp((u - 0.45) / 0.55, 0.0, 1.0)) * iGait.y * uFlap;
+    // au sol (vitesse de marche) : ailes repliées le long du corps, comme dans un bond
+    float fold = max(iGait.z, 1.0 - step(1.5, speed)) * step(0.001, w);
     vec3 local = position;
-    local.y += w * span * beat * 1.0 * uFlap;
-    // à la remontée, la main se replie vers l'arrière
-    local.z -= w * w * span * upstroke * 0.4 * uFlap;
-    local.x *= 1.0 - w * w * upstroke * 0.16 * uFlap;
-    if (walking > 0.5 && w > 0.0) {
-      local = vec3(position.x * 0.18, position.y + 0.012 * w, position.z - 0.055 * w);
-    }
+    local.y += span * sin(angle);
+    local.x *= mix(1.0, cos(angle), w);
+    // à la remontée, la main se replie vers l'arrière ; en plané elle reste un peu en flèche
+    local.z -= w * w * span * (upstroke * 0.4 + (1.0 - iGait.y) * 0.12);
+    local.x *= 1.0 - w * w * upstroke * 0.16;
+    local = mix(local, vec3(position.x * 0.18, position.y + 0.012 * w, position.z - 0.055 * w), fold);
 
     float dist = length(cameraPosition - iPos);
     float scale = uScale * mix(1.05, 1.85, smoothstep(18.0, 90.0, dist));
@@ -164,7 +165,7 @@ const birdVertex = /* glsl */ `
     vec3 world = iPos + r2 * local.x + u2 * local.y + fwd * local.z;
     // l'aile levée ou baissée change d'éclairage : sa normale suit le battement
     vec3 local_n = normal;
-    local_n.x -= w * beat * uFlap * sign(position.x) * step(0.001, w);
+    local_n.x -= sin(angle) * sign(position.x);
     vec3 n = normalize(r2 * local_n.x + u2 * local_n.y + fwd * local_n.z);
 
     vNormal = n;
@@ -277,7 +278,7 @@ export function createBirdMaterial(uniforms) {
 
 // au-delà de cette distance (objectif de 48°), un oiseau ne fait plus qu'une trentaine de pixels
 export const LOD_DISTANCE = 40;
-const ITEMS = { iPos: 3, iVel: 3, iRoll: 1, iSeed: 1, iWave: 1 };
+const ITEMS = { iPos: 3, iVel: 3, iRoll: 1, iSeed: 1, iWave: 1, iGait: 3 };
 
 function createLevel(base, material, n) {
   const geometry = new THREE.InstancedBufferGeometry();
@@ -302,8 +303,10 @@ export function createFlockMeshes(n, material) {
   const levels = meshes.map((mesh) => mesh.geometry);
   const arrays = levels.map((geometry) => Object.keys(ITEMS).map((name) => geometry.attributes[name].array));
   const counts = [0, 0];
+  const gaits = createGaits(n);
+  const { gait } = gaits;
 
-  function update({ pos, vel, roll, agit }, eye, near = LOD_DISTANCE) {
+  function update({ pos, vel, roll, agit }, eye, near = LOD_DISTANCE, dt = 0) {
     const near2 = near * near;
     counts[0] = 0;
     counts[1] = 0;
@@ -311,11 +314,14 @@ export function createFlockMeshes(n, material) {
       const i3 = i * 3;
       const x = pos[i3], y = pos[i3 + 1], z = pos[i3 + 2];
       if (y < -40) continue;
+      const vx = vel[i3], vy = vel[i3 + 1], vz = vel[i3 + 2];
+      if (dt > 0) gaits.step(i, dt, Math.sqrt(vx * vx + vy * vy + vz * vz), vy, roll[i], agit[i]);
       const level = (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2 < near2 ? 0 : 1;
       const k = counts[level]++, k3 = k * 3;
-      const [iPos, iVel, iRoll, iSeed, iWave] = arrays[level];
+      const [iPos, iVel, iRoll, iSeed, iWave, iGait] = arrays[level];
       iPos[k3] = x; iPos[k3 + 1] = y; iPos[k3 + 2] = z;
-      iVel[k3] = vel[i3]; iVel[k3 + 1] = vel[i3 + 1]; iVel[k3 + 2] = vel[i3 + 2];
+      iVel[k3] = vx; iVel[k3 + 1] = vy; iVel[k3 + 2] = vz;
+      iGait[k3] = gait[i3]; iGait[k3 + 1] = gait[i3 + 1]; iGait[k3 + 2] = gait[i3 + 2];
       iRoll[k] = roll[i];
       iSeed[k] = seeds[i];
       iWave[k] = agit[i];

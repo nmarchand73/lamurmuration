@@ -104,7 +104,7 @@ Ce qui l'obtient (`src/config.js`) :
 
 En moyenne toutes les 9 s, quelques oiseaux d'une extrémité (3 % du vol) changent de cap ; le virage se transmet ensuite de voisin en voisin ([Attanasi 2015](https://arxiv.org/abs/1410.3330), vu en extraits de recherche). Le programme ne fait que désigner les premiers (`turnEvery`, `turnShare`, `turnRate` dans `src/config.js`). Rien pendant une chasse ni les 75 s qui suivent. À 30 000 oiseaux, la forme varie ainsi environ deux fois et demie plus qu'auparavant.
 
-Les ailes battent 10 à 13 fois par seconde ([13,3 mesurés en soufflerie à 12 m/s](https://arxiv.org/pdf/1503.00166), vu en extraits de recherche), coupées de planés.
+Chaque oiseau alterne des salves de battements et des pauses ([Tobalske 1995](https://doi.org/10.1242/jeb.198.6.1259), étourneau en soufflerie, résumé seul) : plané, le plus fréquent et le plus long, demi-repli, ou bond ailes fermées, plus courant à grande vitesse. Il bat plus longtemps à faible vitesse, sans pause quand il monte, vire sec ou fuit, et ferme les ailes en plongeant. La cadence monte avec la vitesse, [13,3 battements par seconde à 12 m/s](https://arxiv.org/pdf/1503.00166), avec 28 cm d'amplitude en bout d'aile. Les durées des phases, et les seuils de montée, de virage et de plongeon, sont des réglages du projet : voir `src/flight.js`.
 
 ## Trous et scissions
 

@@ -628,7 +628,7 @@ renderer.setAnimationLoop((now) => {
   tell(ui.pause ? 0 : real, moment, renderState.falcon.active, Boolean(day));
   // un objectif serré grossit les oiseaux : la silhouette simple commence alors plus loin
   const lens = Math.tan((48 * Math.PI) / 360) / Math.tan((camera.getEffectiveFOV() * Math.PI) / 360);
-  birds.update(renderState, camera.position, LOD_DISTANCE * lens);
+  birds.update(renderState, camera.position, LOD_DISTANCE * lens, ui.pause ? 0 : dt);
   world.update(camera, birdUniforms.uTime.value);
   gradePass.uniforms.uTime.value = birdUniforms.uTime.value;
   composer.render();
