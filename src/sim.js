@@ -1,3 +1,4 @@
+import { twoParts } from './metrics.js';
 // Simulation CPU d'une murmuration. Aucun import de three : testable avec Node.
 // Repère : y vers le haut, unités SI.
 import { shoreRadius } from './shore.js';
@@ -6,6 +7,7 @@ import { groundAt, FIELDS, FIELD_RADIUS } from './terrain.js';
 const G = 9.81;
 const K = 16; // taille maximale d'une liste de voisins
 const ALARM_TIME = 0.9; // durée de la manœuvre de fuite (s)
+const BURST_TIME = 0.6; // s d'explosion : on s'écarte sans regarder ses voisins
 const REFRACTORY = 2.5; // délai avant de pouvoir être ré-alarmé (s)
 // formes chorégraphiées, actives seulement en mode Spectacle (p.spectacle)
 const SHAPE_MODES = ['drift', 'ribbon', 'void', 'split'];
@@ -54,6 +56,11 @@ export class Flock {
     this.border = new Float32Array(n); // centralité 0..1 (1 = bord)
     this.alarm = new Float32Array(n); // >0 : en manœuvre ; <0 : réfractaire
     this.alarmSide = new Int8Array(n);
+    this.burst = new Float32Array(n); // >0 : explosion en cours ; <0 : réfractaire
+    this.link = null; // cordon en cours : { birds, ends, left }
+    this.cordons = 0;
+    this.hunted = 0; // s pendant lesquelles un cordon peut encore se former
+    this.look = 0;
     this.clock = new Float32Array(n);
     this.spin = new Float32Array(n); // inertie de virage : taux de virage propre (rad/s)
     this.spinGain = new Float32Array(n);
@@ -605,6 +612,7 @@ export class Flock {
   // Chasse : le faucon pique sur un oiseau du bord, le dépasse, remonte puis recommence.
   // Stratégie choisie pour ce projet, sans observations à l'appui. Aucun oiseau n'est capturé.
   attack() {
+    this.link = null;
     // il vient quand on l'appelle : en journée, au champ ou pendant le coucher
     const c = this.centroid();
     const f = this.falcon;
@@ -856,7 +864,35 @@ export class Flock {
     this.turn = { groups, left: p.turnTime };
   }
 
+  // Cordon : quand le faucon a coupé le vol en deux, quelques oiseaux se répartissent entre les
+  // deux parties, chacun à sa place le long du segment. Consigne écrite, pas une règle entre voisins.
+  stepCordon(dt) {
+    const { p, n, state } = this;
+    this.hunted = this.falcon.active ? 30 : Math.max(0, this.hunted - dt);
+    if (this.hunted === 0 || this.day || this.roost || p.cordonShare === 0) { this.link = null; return; }
+    if (this.link) {
+      this.link.left -= dt;
+      if (this.link.left <= 0) this.link = null;
+      return;
+    }
+    this.look -= dt;
+    if (this.look > 0) return;
+    this.look = 1; // chercher la scission coûte : une fois par seconde
+    const parts = twoParts(this);
+    if (!parts || parts.gap < 12 || parts.gap > 80) return;
+    const birds = new Map();
+    const count = Math.round(this.flying * p.cordonShare);
+    // tirages propres au cordon, pour ne pas décaler les autres
+    this.cordons++;
+    for (let k = 0; k < count; k++) {
+      const i = Math.floor((((this.cordons * 53 + k) * 0.7548776662) % 1) * n);
+      if (state[i] === 0) birds.set(i, (k + 0.5) / count);
+    }
+    this.link = { birds, ends: [parts.from.bird, parts.to.bird], left: p.cordonTime };
+  }
+
   step(dt) {
+    this.stepCordon(dt);
     this.stepTurns(dt);
     if (this.p.waveSpeed > 0) this.turnInertia(dt);
     else this.spin.fill(0);
@@ -938,6 +974,14 @@ export class Flock {
     // au plus un tiers des oiseaux revoit ses voisins à chaque pas : un pas long ne coûte pas plus cher.
     // Au-delà de 1/60 s de pas, le temps de réaction dépasse donc les 50 ms de l'article.
     const reaction = Math.max(p.reactionTime, 3 * dt);
+
+    // le faucon pique vite et d'en haut : la condition de l'explosion
+    let strike = null;
+    if (falcon.active && falcon.phase === 'pique' && p.flashRadius > 0) {
+      const [ux, uy, uz] = falcon.vel, s = len(ux, uy, uz);
+      if (s > p.flashSpeed && uy / s < -0.3) strike = [ux / s, uy / s, uz / s];
+    }
+    const link = this.link;
 
     for (let i = 0; i < n; i++) {
       if (state[i] !== 0) continue;
@@ -1065,6 +1109,40 @@ export class Flock {
             this.alarmSide[i] = rx * -fwz + rz * fwx >= 0 ? 1 : -1;
           }
         }
+      }
+
+      // explosion : droit à l'écart de la trajectoire du faucon, sans s'occuper des voisins
+      let burst = this.burst[i];
+      if (strike && burst === 0) {
+        const rx = x - falcon.pos[0], ry = y - falcon.pos[1], rz = z - falcon.pos[2];
+        if (rx * rx + ry * ry + rz * rz < p.flashRadius ** 2) burst = BURST_TIME;
+      }
+      if (burst > 0) {
+        const rx = x - falcon.pos[0], ry = y - falcon.pos[1], rz = z - falcon.pos[2];
+        const [ux, uy, uz] = falcon.vel, s = len(ux, uy, uz) || 1;
+        const along = (rx * ux + ry * uy + rz * uz) / s;
+        const ox = rx - (along * ux) / s, oy = ry - (along * uy) / s, oz = rz - (along * uz) / s;
+        const out = len(ox, oy, oz) || 1;
+        fx += (ox / out) * p.flashForce - force[i3] * 0.8;
+        fy += (oy / out) * p.flashForce - force[i3 + 1] * 0.8;
+        fz += (oz / out) * p.flashForce - force[i3 + 2] * 0.8;
+        this.burst[i] = burst - dt > 0 ? burst - dt : -REFRACTORY;
+      } else if (burst < 0) {
+        this.burst[i] = Math.min(0, burst + dt);
+      }
+
+      // cordon : rejoindre sa place entre les deux meneurs
+      const share = link?.birds.get(i);
+      if (share !== undefined) {
+        const [a, b] = link.ends;
+        const tx = pos[a * 3] + (pos[b * 3] - pos[a * 3]) * share - x;
+        const ty = pos[a * 3 + 1] + (pos[b * 3 + 1] - pos[a * 3 + 1]) * share - y;
+        const tz = pos[a * 3 + 2] + (pos[b * 3 + 2] - pos[a * 3 + 2]) * share - z;
+        const d = len(tx, ty, tz) || 1;
+        const w = Math.min(p.cordonForce, d * 0.05);
+        fx += (tx / d) * w - force[i3] * 0.7;
+        fy += (ty / d) * w - force[i3 + 1] * 0.7;
+        fz += (tz / d) * w - force[i3 + 2] * 0.7;
       }
 
       // pointeur : les oiseaux s'écartent, comme une présence au sol

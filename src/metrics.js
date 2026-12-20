@@ -77,3 +77,70 @@ export function measure(flock) {
     distance: Math.hypot(c[0], c[2]),
   };
 }
+
+// Cordon (Storms et al. 2019) : deux grandes parties du vol reliées par un mince fil d'oiseaux.
+// On découpe l'espace en cases : les cases bien remplies forment les « parties ».
+const CELL = 4; // m
+const CORE = 4; // oiseaux par case pour compter dans une partie
+const THIN = 9; // cases au plus dans la section du fil (≈ 12 m de large)
+
+const near = (cells, seen, key, keep) => {
+  seen.add(key);
+  const part = [cells.get(key)];
+  for (let k = 0; k < part.length; k++) {
+    const { x, y, z } = part[k];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      const next = `${x + dx},${y + dy},${z + dz}`;
+      const other = cells.get(next);
+      if (other && !seen.has(next) && keep(other)) { seen.add(next); part.push(other); }
+    }
+  }
+  return part;
+};
+
+// Les deux plus grandes parties distinctes du vol, et les cases par lesquelles elles se font face.
+export function twoParts(flock) {
+  const { n, pos, state } = flock;
+  const cells = new Map();
+  let flying = 0;
+  for (let i = 0; i < n; i++) {
+    if (state[i] !== 0) continue;
+    flying++;
+    const x = Math.floor(pos[i * 3] / CELL), y = Math.floor(pos[i * 3 + 1] / CELL), z = Math.floor(pos[i * 3 + 2] / CELL);
+    const key = `${x},${y},${z}`;
+    const cell = cells.get(key);
+    if (cell) cell.count++;
+    else cells.set(key, { x, y, z, count: 1, bird: i });
+  }
+  const weight = (part) => part.reduce((sum, c) => sum + c.count, 0);
+  const seen = new Set(), parts = [];
+  for (const [key, cell] of cells) {
+    if (seen.has(key) || cell.count < CORE) continue;
+    const part = near(cells, seen, key, (c) => c.count >= CORE);
+    if (weight(part) >= flying * 0.1) parts.push(part);
+  }
+  if (parts.length < 2) return null;
+  const [one, two] = parts.sort((p, q) => weight(q) - weight(p));
+  let gap = Infinity, from, to;
+  for (const u of one) {
+    for (const v of two) {
+      const d = Math.hypot(u.x - v.x, u.y - v.y, u.z - v.z) * CELL;
+      if (d < gap) { gap = d; from = u; to = v; }
+    }
+  }
+  return { gap, from, to, cells, sizes: [weight(one) / flying, weight(two) / flying] };
+}
+
+// Il y a cordon quand ces deux parties, distantes, se touchent encore par un lien étroit.
+export function cordon(flock) {
+  const parts = twoParts(flock);
+  if (!parts || parts.gap < 12) return null;
+  const { from, to, cells } = parts;
+  const whole = near(cells, new Set(), `${from.x},${from.y},${from.z}`, () => true);
+  if (!whole.includes(to)) return null;
+  // la section à mi-chemin : elle doit être étroite
+  const axis = ['x', 'y', 'z'].map((k) => to[k] - from[k]), length = Math.hypot(...axis);
+  const along = (c) => ((c.x - from.x) * axis[0] + (c.y - from.y) * axis[1] + (c.z - from.z) * axis[2]) / length;
+  const section = whole.filter((c) => Math.abs(along(c) - length / 2) <= 0.5).length;
+  return section <= THIN ? { gap: parts.gap, sizes: parts.sizes } : null;
+}

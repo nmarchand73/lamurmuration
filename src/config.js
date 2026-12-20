@@ -59,6 +59,15 @@ export const PARAMS = {
   turnTime: 1, // s
   splitShare: 0, // part des virages lancés par les deux bouts en sens contraires
   fleeForce: 16, // N, fuite au plus près du faucon
+  // explosion : le faucon pique vite, d'en haut, tout près ; réglages du projet
+  flashRadius: 30, // m ; 0 la supprime
+  flashSpeed: 28, // m/s du faucon
+  flashForce: 6, // N, écart à la trajectoire du faucon
+  // cordon : quand le faucon a scindé le vol, quelques oiseaux tendent un fil entre les deux
+  // parties. Consigne écrite, pas une règle entre voisins ; réglages du projet
+  cordonShare: 0.01, // part du vol qui forme le fil ; 0 le supprime
+  cordonTime: 12, // s avant de relâcher le fil
+  cordonForce: 0.8, // N au plus, rappel vers sa place dans le fil
   spectacle: false, // formes chorégraphiées (ruban, vide, scission)
   waveSpeed: INERTIA_WAVE_SPEED, // inertie de virage (case « Inertie ») ; 0 = sans
   spinDamping: 1.5, // 1/s, amortissement du taux de virage

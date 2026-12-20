@@ -110,6 +110,15 @@ Chaque oiseau alterne des salves de battements et des pauses ([Tobalske 1995](ht
 
 Les oiseaux fuient le faucon dès 30 m (`alarmRadius`), avec une force de 16 N au plus près (`fleeForce`) : le vol s'ouvre autour de lui et se coupe parfois en deux. Mesuré sur une chasse à 30 000 : un vide jusqu'à 28 m autour du faucon, le vol scindé 60 % du temps, puis entièrement reformé. Avec peu d'oiseaux, un groupe détaché peut mettre jusqu'à 4 minutes à rentrer. Le faucon approche aussi ses proies moins souvent : 1 à 3 passes à moins de 3 m par chasse, au lieu de 4 ou 5. Ces valeurs sont des réglages du projet, choisis pour l'effet, pas des mesures de terrain.
 
+## Explosion et cordon
+
+Deux figures décrites dans les chasses au faucon ([Storms et al. 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6404399/)).
+
+- **Explosion :** quand le faucon pique vite et d'en haut, les oiseaux à moins de 30 m s'écartent droit de sa trajectoire et ne tiennent presque plus compte de leurs voisins pendant 0,6 s. C'est une règle de chaque oiseau. Mesuré à 8 000 : le nuage des oiseaux proches grossit de 2,3 fois en 1 s, contre 1,7 avec la seule fuite.
+- **Cordon :** quand le faucon a coupé le vol en deux, 1 % des oiseaux se répartit entre les deux parties. **C'est une consigne écrite**, pas une figure qui naît des règles entre voisins. Il reste discret : quelques secondes par chasse à 8 000, environ une seconde à 30 000. `cordonShare: 0` le supprime.
+
+Rayons, forces et fréquences sont des réglages du projet.
+
 ## Mesures
 
 Le vol compte 30 000 oiseaux, l'ordre de grandeur d'un dortoir d'hiver moyen. Sous l'heure, un compteur dit combien sont en vol, au champ ou au dortoir.
