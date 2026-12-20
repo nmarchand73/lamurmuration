@@ -624,7 +624,7 @@ export async function createWorld(scene) {
   let grassNor = null;
 
   try {
-    const hdr = await new HDRLoader().loadAsync('/env/belfast_sunset_puresky_2k.hdr');
+    const hdr = await new HDRLoader().loadAsync(`${import.meta.env.BASE_URL}env/belfast_sunset_puresky_2k.hdr`);
     hdr.mapping = THREE.EquirectangularReflectionMapping;
     hdr.magFilter = THREE.LinearFilter;
     hdr.minFilter = THREE.LinearFilter;
@@ -635,10 +635,10 @@ export async function createWorld(scene) {
     yaw = aligned.yaw;
     envMap = hdr;
     [mud, grass, mudNor, grassNor] = await Promise.all([
-      loadTexture('/env/mud_diff.jpg', true),
-      loadTexture('/env/grass_diff.jpg', true),
-      loadTexture('/env/mud_nor.jpg', false),
-      loadTexture('/env/grass_nor.jpg', false),
+      loadTexture(`${import.meta.env.BASE_URL}env/mud_diff.jpg`, true),
+      loadTexture(`${import.meta.env.BASE_URL}env/grass_diff.jpg`, true),
+      loadTexture(`${import.meta.env.BASE_URL}env/mud_nor.jpg`, false),
+      loadTexture(`${import.meta.env.BASE_URL}env/grass_nor.jpg`, false),
     ]);
   } catch {
     envMap = null;

@@ -26,7 +26,7 @@ export function createSoundscape() {
   let whistle = null;
   let whistleLevel = 0;
   let musicOn = true;
-  const music = new Audio('/audio/gymnopedie.mp3');
+  const music = new Audio(`${import.meta.env.BASE_URL}audio/gymnopedie.mp3`);
   music.loop = true;
   music.volume = 0;
 
@@ -111,8 +111,8 @@ export function createSoundscape() {
 
   async function loadBirds() {
     const [group, single] = await Promise.all([
-      loadCall('/audio/etourneaux-groupe.mp3'),
-      loadCall('/audio/etourneau-cri.mp3'),
+      loadCall(`${import.meta.env.BASE_URL}audio/etourneaux-groupe.mp3`),
+      loadCall(`${import.meta.env.BASE_URL}audio/etourneau-cri.mp3`),
     ]);
     chatter = { gain: play(group, { loop: true, gain: 0 }).gain, level: group.level };
     call = single;

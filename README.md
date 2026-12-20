@@ -7,6 +7,8 @@ Simulation 3D temps réel d'une murmuration d'étourneaux sansonnets (*Sturnus v
 
 Recherche faite le 16/12/2026.
 
+**Application en ligne : <https://nmarchand73.github.io/lamurmuration/>** (ordinateur ; installable depuis Chrome, ou Safari « Ajouter au Dock »). Chaque envoi sur `main` lance les tests et la republie (`.github/workflows/pages.yml`).
+
 ## Fiabilité des données
 
 | Source | Ce qui a été lu |
