@@ -60,6 +60,9 @@ export class Flock {
     this.waveAge = new Float32Array(n).fill(99); // s depuis le début du coup de roulis
     this.agit = new Float32Array(n); // 0..1, ce que le dessin montre de l'onde
     this.nextWave = 3;
+    this.turn = null; // virage en train d'être lancé : { birds, rate, left }
+    this.nextTurn = 6;
+    this.turnCount = 0;
     this.waveCount = 0;
     this.state = new Uint8Array(n); // 0 en vol, 1 plonge vers les roseaux, 2 posé
     this.perch = new Float32Array(n * 3);
@@ -795,7 +798,53 @@ export class Flock {
     }
   }
 
+  // Virages spontanés, d'après Attanasi 2015 : quelques oiseaux d'une extrémité changent de cap, et
+  // le reste suit de voisin en voisin (turnInertia). Le programme ne fait que les désigner.
+  stepTurns(dt) {
+    const { n, p, state } = this;
+    if (!p.turnEvery || !p.waveSpeed || this.day) return;
+    if (this.falcon.active) {
+      // pendant la chasse et le temps de se regrouper, le faucon mène seul la danse
+      this.turn = null;
+      this.nextTurn = 75;
+      return;
+    }
+    if (this.turn) {
+      for (const i of this.turn.birds) if (state[i] === 0) this.spin[i] = this.turn.rate;
+      this.turn.left -= dt;
+      if (this.turn.left <= 0) this.turn = null;
+      return;
+    }
+    this.nextTurn -= dt;
+    if (this.nextTurn > 0) return;
+    // suite du nombre d'or : ces tirages ne consomment pas le hasard du vol
+    const u = (k) => ((this.turnCount * 41 + k) * 0.6180339887) % 1;
+    this.turnCount++;
+    this.nextTurn = p.turnEvery * (0.6 + 0.8 * u(1));
+    // l'extrémité : le plus éloigné du centre parmi quelques oiseaux tirés au sort
+    const [cx, , cz] = this.centroid();
+    let tip = -1, far = -1;
+    for (let k = 2; k < 40; k++) {
+      const i = Math.floor(u(k) * n);
+      const d = (this.pos[i * 3] - cx) ** 2 + (this.pos[i * 3 + 2] - cz) ** 2;
+      if (state[i] === 0 && d > far) { far = d; tip = i; }
+    }
+    if (tip < 0) return;
+    const size = Math.max(10, Math.round(this.flying * p.turnShare));
+    const birds = new Set([tip]);
+    for (const i of birds) {
+      for (let m = 0; m < this.nbCount[i] && birds.size < size; m++) birds.add(this.nb[i * K + m]);
+      if (birds.size >= size) break;
+    }
+    // loin du dortoir on vire vers lui, sinon d'un côté ou de l'autre
+    const dx = this.roostX - cx, dz = this.roostZ - cz;
+    const home = Math.sign(this.meanVx * dz - this.meanVz * dx) || 1;
+    const side = Math.hypot(dx, dz) > p.roostRadius * 0.5 || u(40) < 0.5 ? home : -home;
+    this.turn = { birds: [...birds], rate: side * p.turnRate, left: p.turnTime };
+  }
+
   step(dt) {
+    this.stepTurns(dt);
     if (this.p.waveSpeed > 0) this.turnInertia(dt);
     else this.spin.fill(0);
     const { n, pos, vel, p, force, falcon } = this;
@@ -944,8 +993,8 @@ export class Flock {
       // Garder ses voisins dans le plan de ses ailes (hypothèse de Ballerini 2008) : quand le vol
       // s'incline pour virer, ce plan s'incline et la forme avec lui. Rien ne change en palier. Le
       // roulis est moyenné avec celui des voisins : pris seul, son bruit emballe le mécanisme.
-      let tilt = this.roll[i];
-      for (let m = 0; m < this.nbCount[i]; m++) tilt += this.roll[this.nb[i * K + m]];
+      let tilt = this.bank[i];
+      for (let m = 0; m < this.nbCount[i]; m++) tilt += this.bank[this.nb[i * K + m]];
       tilt /= this.nbCount[i] + 1;
       const cl = Math.cos(tilt), sl = Math.sin(tilt), flat = Math.sqrt(fwx * fwx + fwz * fwz) || 1;
       const ux = (-fwz / flat) * sl, uz = (fwx / flat) * sl; // « haut » de l'aile : (ux, cl, uz)

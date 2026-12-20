@@ -52,6 +52,11 @@ export const PARAMS = {
   waveRefractory: 2.5, // s avant de pouvoir recommencer : l'onde ne revient pas en arrière
   waveCalm: 8, // s en moyenne entre deux ondes sans faucon ; 0 les supprime
   alarmRadius: 12, // m
+  // virages spontanés
+  turnEvery: 9, // s en moyenne entre deux virages ; 0 les supprime
+  turnShare: 0.03, // part du vol qui lance le virage
+  turnRate: 2, // rad/s imposés aux initiateurs
+  turnTime: 1, // s
   spectacle: false, // formes chorégraphiées (ruban, vide, scission)
   waveSpeed: INERTIA_WAVE_SPEED, // inertie de virage (case « Inertie ») ; 0 = sans
   spinDamping: 1.5, // 1/s, amortissement du taux de virage

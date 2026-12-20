@@ -100,6 +100,12 @@ Ce qui l'obtient (`src/config.js`) :
 - **bord** : au-delà d'une centralité de 0,55 (`criticalCentrality`, 0,35 dans l'article), un oiseau a la cohésion entière et se sépare moins (`edgeSeparation`) ;
 - **épaisseur** : rappel d'altitude porté pour moitié sur le centre du vol (`heightShare`), cohésion verticale 1,45 (`flatten`), frein vertical 0,2, inertie de virage plus amortie (`spinDamping` 1,5).
 
+## Virages et battement d'ailes
+
+En moyenne toutes les 9 s, quelques oiseaux d'une extrémité (3 % du vol) changent de cap ; le virage se transmet ensuite de voisin en voisin ([Attanasi 2015](https://arxiv.org/abs/1410.3330), vu en extraits de recherche). Le programme ne fait que désigner les premiers (`turnEvery`, `turnShare`, `turnRate` dans `src/config.js`). Rien pendant une chasse ni les 75 s qui suivent. À 30 000 oiseaux, la forme varie ainsi environ deux fois et demie plus qu'auparavant.
+
+Les ailes battent 10 à 13 fois par seconde ([13,3 mesurés en soufflerie à 12 m/s](https://arxiv.org/pdf/1503.00166), vu en extraits de recherche), coupées de planés.
+
 ## Mesures
 
 Le vol compte 30 000 oiseaux, l'ordre de grandeur d'un dortoir d'hiver moyen. Sous l'heure, un compteur dit combien sont en vol, au champ ou au dortoir.

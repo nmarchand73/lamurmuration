@@ -133,7 +133,8 @@ const birdVertex = /* glsl */ `
     vec3 r2 = right * c + up * s;
     vec3 u2 = up * c - right * s;
 
-    float freq = 30.0 + iSeed * 16.0;
+    // 10 à 13 battements par seconde (13,3 mesurés en soufflerie à 12 m/s)
+    float freq = 63.0 + iSeed * 19.0;
     float phase = uTime * freq + iSeed * 37.0;
     float glide = smoothstep(0.2, 0.62, sin(uTime * (0.28 + iSeed * 0.2) + iSeed * 9.0));
     float w = max(wing, 0.0);
