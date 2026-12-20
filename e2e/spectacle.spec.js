@@ -78,3 +78,22 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
   await expect(page.getByRole('button', { name: 'Lâcher le faucon' })).toBeEnabled();
   await expect.poll(async () => (await page.evaluate(() => window.murmuration.roost)).on).toBe(false);
 });
+
+test('la journée en boucle cache les boutons et se quitte à la souris', async ({ page }) => {
+  await page.goto('/');
+  await expect.poll(async () => page.evaluate(() => window.murmuration?.flock?.n ?? 0)).toBe(16000);
+  const title = page.getByRole('heading', { name: 'La murmuration' });
+  await page.getByRole('button', { name: 'En boucle' }).click();
+  await expect(title).toBeHidden();
+  await expect(page.locator('#subtitle')).toContainText('aube');
+  await page.mouse.move(300, 300);
+  await page.mouse.move(420, 360);
+  await page.getByRole('button', { name: 'Quitter la boucle' }).click();
+  await expect(title).toBeVisible();
+  // Spectacle se quitte de la même façon
+  await page.getByRole('button', { name: 'Spectacle' }).click();
+  await expect(title).toBeHidden();
+  await page.mouse.move(500, 300);
+  await page.getByRole('button', { name: 'Afficher les boutons' }).click();
+  await expect(title).toBeVisible();
+});

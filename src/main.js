@@ -5,6 +5,7 @@ import { createDirector } from './director.js';
 import { createRide } from './ride.js';
 import { createLight } from './light.js';
 import { contextOf } from './cinema.js';
+import { createAmbient } from './ambient.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -365,11 +366,12 @@ function showDay(step) {
     falconBtn.disabled = true;
   }
 }
-dayBtn.addEventListener('click', () => {
+function startDay() {
   roostBtn.textContent = 'Coucher';
   if (worker) worker.postMessage({ type: 'day' });
   else flock.startDay();
-});
+}
+dayBtn.addEventListener('click', startDay);
 roostBtn.addEventListener('click', () => {
   if (renderState.roost.on || roostBtn.textContent !== 'Coucher') {
     rebuild(); // nouvelle soirée : tout le vol repart, de jour
@@ -421,7 +423,35 @@ function setSpectacle(value) {
   }
 }
 
+const ambient = createAmbient({
+  // la souris a fait paraître le bouton alors que l'interface était cachée
+  exit() {
+    if (ui.spectacle) setSpectacle(false);
+    else document.body.classList.remove('ui-hidden');
+  },
+  onStart() {
+    if (ui.spectacle) setSpectacle(false);
+    setPause(false);
+    viewButtons.find((btn) => btn.dataset.view === 'cinema').click();
+    controls.enabled = false; // un geste de la souris ne doit pas figer la caméra
+    startDay();
+  },
+  onStop() {
+    controls.enabled = ui.view !== 'oiseau';
+  },
+  dawn() {
+    startDay();
+    setView(); // l'aube s'ouvre au noir
+    controls.enabled = false;
+  },
+});
+document.getElementById('loop').addEventListener('click', () => ambient.start());
+
 addEventListener('keydown', (e) => {
+  if (ambient.looping && ['KeyH', 'KeyS', 'Escape'].includes(e.code)) {
+    ambient.stop();
+    return;
+  }
   if (e.code === 'KeyF') {
     if (worker) worker.postMessage({ type: 'attack' });
     else flock.attack();
@@ -547,7 +577,7 @@ renderer.setAnimationLoop((now) => {
 
   pointerPlane.constant = -director.focus.y;
   const pointerFresh = performance.now() - pointerMovedAt < 450;
-  if (pointerInside && !dragging && pointerFresh && ui.view !== 'oiseau') {
+  if (pointerInside && !dragging && pointerFresh && ui.view !== 'oiseau' && !ambient.looping) {
     raycaster.setFromCamera(pointerNdc, camera);
     if (raycaster.ray.intersectPlane(pointerPlane, pointerHit)) {
       if (worker) worker.postMessage({ type: 'pointer', x: pointerHit.x, y: pointerHit.y, z: pointerHit.z, active: true });
@@ -559,6 +589,7 @@ renderer.setAnimationLoop((now) => {
     flock.setPointer(0, 0, 0, false);
   }
 
+  ambient.update(ui.pause ? 0 : real, renderState);
   director.update(real, renderState, { tracking: ui.follow, paused: ui.pause });
   // en journée il ne fait pas nuit noire : l'aube se lève à mesure que les vagues partent
   const dusk = (renderState.roost.landed / renderState.n || 0) * (dayStep ? 0.25 : 1);

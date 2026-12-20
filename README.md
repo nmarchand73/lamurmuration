@@ -22,6 +22,10 @@ Recherche faite le 16/12/2026.
 | [Storms 2019, fuite face au prédateur](https://link.springer.com/article/10.1007/s00265-018-2609-0) | **non lu** (accès restreint) : seulement des extraits de recherche web |
 | [Hildenbrandt 2010, article d'origine du modèle](https://ideas.repec.org/a/oup/beheco/v21y2010i6p1349-1359.html) | résumé seulement |
 
+## Écran d'ambiance
+
+« En boucle » joue la journée sans fin en vue Cinéma, sans boutons, en plein écran, écran maintenu allumé : après 25 s de nuit, l'aube suivante. Bouger la souris fait paraître « Quitter la boucle » (ou touches H, S, Échap).
+
 ## Lancer la simulation
 
 ```bash
