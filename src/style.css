@@ -167,6 +167,28 @@ body.ui-hidden #hud {
   pointer-events: none;
 }
 
+/* interface cachée : la souris fait paraître la sortie */
+#reveal {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 3;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(12, 10, 16, 0.72);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+#reveal:focus-visible { outline: 2px solid var(--focus); }
+#reveal[hidden] { display: none; }
+body.looping canvas { cursor: none; }
+body.looping.pointing canvas { cursor: default; }
+
 @media (max-width: 980px) {
   .brand { top: 14px; left: 14px; }
   .brand h1 { font-size: 28px; }
@@ -192,5 +214,17 @@ body::before, body::after {
 }
 body::before { top: 0; }
 body::after { bottom: 0; }
-body.cine::before, body.cine::after { height: max(0px, calc((100vh - 100vw / 2.39) / 2)); }
+/* jamais moins que la place du titre et des boutons : rien ne chevauche le bord de l'image */
+body.cine { --bar: max(66px, calc((100vh - 100vw / 2.39) / 2)); }
+body.cine::before, body.cine::after { height: var(--bar); }
+/* le titre tient dans la bande, sur une ligne, comme un générique */
+body.cine .brand {
+  top: 0;
+  height: var(--bar);
+  display: flex;
+  align-items: center;
+}
+body.cine .brand { column-gap: 16px; flex-wrap: wrap; align-content: center; }
+body.cine .brand h1 { font-size: clamp(22px, 2.4vw, 30px); }
+body.cine .brand p { margin: 4px 0 0; font-size: 13px; opacity: 0.75; }
 .brand, .dock, .panel, #hud { z-index: 2; }
