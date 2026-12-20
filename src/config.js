@@ -48,7 +48,7 @@ export const PARAMS = {
   waveCalm: 8, // s en moyenne entre deux ondes sans faucon ; 0 les supprime
   alarmRadius: 12, // m
   spectacle: false, // formes chorégraphiées (ruban, vide, scission)
-  waveSpeed: 0, // inertie de virage : 0 = désactivée
+  waveSpeed: INERTIA_WAVE_SPEED, // inertie de virage (case « Inertie ») ; 0 = sans
   spinDamping: 0.3, // 1/s, amortissement du taux de virage
   spinDampingAlarm: 4, // 1/s, pendant et juste après une fuite
   speedScale: 1, // multiplicateur de la vitesse de croisière

@@ -7,6 +7,7 @@ import { createLight } from './light.js';
 import { contextOf } from './cinema.js';
 import { createAmbient } from './ambient.js';
 import { createClock } from './clock.js';
+import { createStory } from './story.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -179,7 +180,7 @@ let workerBusy = false;
 let pendingTime = 0; // temps simulé pas encore envoyé au calcul
 let measureDue = false; // les mesures coûtent cher : une fois par seconde
 // au-delà, la simulation ralentit plutôt que de devenir instable
-const MAX_STEP = 1 / 30; // à 50 ms, inertie de virage activée, le vol se disloque
+const MAX_STEP = 1 / 30; // à 50 ms, avec l'inertie de virage (par défaut), le vol se disloque
 const identity = new THREE.Matrix4();
 
 function applyState(state) {
@@ -273,6 +274,9 @@ const ride = createRide(camera, { still: reducedMotion });
 const light = createLight(camera, gradePass.uniforms, bloom);
 const clock24 = createClock();
 const clockEl = document.getElementById('clock');
+const storyEl = document.getElementById('story');
+const tell = createStory(storyEl);
+document.getElementById('explain').addEventListener('change', (e) => { storyEl.hidden = !e.target.checked; });
 const director = createDirector(camera, controls, { still: reducedMotion });
 
 function setView() {
@@ -348,20 +352,11 @@ settingsBtn.addEventListener('click', () => showSettings(panel.hidden));
 addEventListener('keydown', (e) => { if (e.code === 'Escape') showSettings(false); });
 // un clic dans la scène referme le panneau
 renderer.domElement.addEventListener('pointerdown', () => showSettings(false));
-const DAY_STEPS = {
-  aube: 'À l’aube, le dortoir se vide par vagues',
-  aller: 'Vers les champs',
-  champs: 'Au champ : on fouille l’herbe, l’arrière passe devant',
-  retour: 'Retour au dortoir',
-  soir: 'Tous rentrés : la murmuration',
-};
-const subtitle = document.getElementById('subtitle');
 const dayBtn = document.getElementById('day');
 let dayStep = null;
 function showDay(step) {
   if (step === dayStep) return;
   dayStep = step;
-  subtitle.textContent = step ? DAY_STEPS[step] : 'Étourneaux au crépuscule';
   roostBtn.disabled = Boolean(step);
   if (!step && renderState.roost.on) {
     roostBtn.textContent = 'Nouvelle soirée';
@@ -622,6 +617,7 @@ renderer.setAnimationLoop((now) => {
   const moment = day || (!roost.on ? 'calme' : roost.landed >= renderState.n ? 'nuit' : 'coucher');
   const time = clock24(ui.pause ? 0 : real, moment);
   if (time !== clockEl.textContent) clockEl.textContent = time;
+  tell(ui.pause ? 0 : real, moment, renderState.falcon.active, Boolean(day));
   world.update(camera, birdUniforms.uTime.value);
   gradePass.uniforms.uTime.value = birdUniforms.uTime.value;
   composer.render();

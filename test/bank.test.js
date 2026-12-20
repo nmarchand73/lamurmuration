@@ -10,7 +10,7 @@ const run = (params) => {
 };
 
 test("sans inertie, l'inclinaison affichée est le roulis de vol", () => {
-  const flock = run();
+  const flock = run({ waveSpeed: 0 });
   assert.deepEqual(flock.bank, flock.roll);
 });
 

@@ -22,6 +22,10 @@ Recherche faite le 16/12/2026.
 | [Storms 2019, fuite face au prédateur](https://link.springer.com/article/10.1007/s00265-018-2609-0) | **non lu** (accès restreint) : seulement des extraits de recherche web |
 | [Hildenbrandt 2010, article d'origine du modèle](https://ideas.repec.org/a/oup/beheco/v21y2010i6p1349-1359.html) | résumé seulement |
 
+## Le commentaire
+
+En haut de l'écran, chaque étape (soir, aube, trajet, champs, retour, grande murmuration, coucher, nuit, chasse) a son titre et quelques faits qui défilent (un clic passe au suivant), avec une frise de la journée (`src/story.js`). Case « Explications en haut » dans les réglages. Sources : [01-comportement.md](01-comportement.md), et les fiches [RSPB](https://www.rspb.org.uk/birds-and-wildlife/starling), [BTO](https://www.bto.org/understanding-birds/birdfacts/starling) et [Wikipédia](https://en.wikipedia.org/wiki/Common_starling) pour la biologie (lues le 20/12/2026 ; le sondage à bec ouvert vient d'un résumé automatique de la page).
+
 ## Le faucon
 
 Il vient dès qu'on l'appelle (bouton ou touche F), à toute heure : au champ, au départ, pendant le coucher. Seuls les oiseaux en vol le fuient.
@@ -70,9 +74,9 @@ Au champ, les plans sont ancrés sur la pâture (sans arbres) : la pose, vue dep
 
 Lumière (`src/light.js`) : l'étalonnage dépend du moment (heure dorée, chasse froide, embrasement du coucher, aube, plein jour), du plan et de l'angle avec le soleil. À contre-jour les hautes lumières sont retenues et le soleil laisse un voile dans l'objectif ; soleil dans le dos, les couleurs du paysage sont pleines.
 
-## Inertie de virage (expérimentale)
+## Inertie de virage
 
-La case **Inertie** ajoute une inertie de virage, d'après Attanasi 2014. Elle est décochée par défaut. Cochée, un virage lancé par 10 oiseaux se propage à environ 10 à 15 m/s (10 à 20 m/s observés). En contrepartie : l'onde s'atténue dans les grands vols, l'alignement monte à 1,00, le vol s'aplatit beaucoup (vers 1 : 10 : 12 à 2 000 oiseaux) et l'inclinaison des oiseaux sous l'effet de l'inertie est seulement visuelle. L'échange réciproque entre voisins est une adaptation propre à ce projet.
+La case **Inertie** ajoute une inertie de virage, d'après Attanasi 2014. Elle est cochée par défaut. Avec elle, un virage lancé par 10 oiseaux se propage à environ 10 à 15 m/s (10 à 20 m/s observés). En contrepartie : l'onde s'atténue dans les grands vols, l'alignement monte à 1,00, le vol s'aplatit beaucoup (vers 1 : 10 : 12 à 2 000 oiseaux) et l'inclinaison des oiseaux sous l'effet de l'inertie est seulement visuelle. L'échange réciproque entre voisins est une adaptation propre à ce projet.
 
 À un pas de 50 ms, l'inertie disloque le vol : le pas est donc limité à 33 ms quand le calcul ne suit pas.
 

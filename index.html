@@ -14,8 +14,12 @@
   <div id="scene"></div>
   <header class="brand">
     <h1>La murmuration</h1>
-    <p id="subtitle">Étourneaux au crépuscule</p>
   </header>
+  <section id="story" title="Cliquer pour le fait suivant">
+    <div id="frieze" aria-hidden="true" hidden></div>
+    <h2><span id="subtitle">La murmuration</span> <small id="count"></small></h2>
+    <p id="caption" aria-live="polite"></p>
+  </section>
   <div class="dock" role="toolbar" aria-label="Contrôles de la murmuration">
     <div class="group views" role="group" aria-label="Point de vue">
       <button type="button" data-view="sol" aria-pressed="true">Sol</button>
@@ -53,7 +57,8 @@
       <input id="wind" type="range" min="0" max="1.4" step="0.05" value="0.35" aria-label="Intensité du vent">
     </label>
     <label class="toggle"><input id="follow" type="checkbox" checked> La caméra suit le vol</label>
-    <label class="toggle"><input id="inertia" type="checkbox"> Inertie de virage</label>
+    <label class="toggle"><input id="explain" type="checkbox" checked> Explications en haut</label>
+    <label class="toggle"><input id="inertia" type="checkbox" checked> Inertie de virage</label>
     <button type="button" id="metrics" class="ghost" aria-pressed="false">Mesures</button>
     <p class="note">Souris : orbite et zoom, le pointeur écarte le vol.<br>F faucon · V oiseau · Espace pause · S spectacle · H interface · M mesures</p>
     <p class="note">Musique : « Gymnopedie No 1 » (Satie), Kevin MacLeod, incompetech.com, CC BY 4.0<br>Cris : M.-L. Taÿ Pamart, R. Hodnett, CC BY-SA 4.0</p>
