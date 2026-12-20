@@ -76,7 +76,7 @@ Lumière (`src/light.js`) : l'étalonnage dépend du moment (heure dorée, chass
 
 ## Inertie de virage
 
-La case **Inertie** ajoute une inertie de virage, d'après Attanasi 2014. Elle est cochée par défaut. Avec elle, un virage lancé par 10 oiseaux se propage à environ 8 à 15 m/s (10 à 20 m/s observés). En contrepartie : l'onde s'atténue dans les grands vols, l'alignement monte à 1,00, le vol reste plus large que haut et l'inclinaison des oiseaux sous l'effet de l'inertie est seulement visuelle. L'échange réciproque entre voisins est une adaptation propre à ce projet.
+La case **Inertie** ajoute une inertie de virage, d'après Attanasi 2014. Elle est cochée par défaut. Avec elle, un virage lancé par 10 oiseaux se propage à environ 10 à 14 m/s (10 à 20 m/s observés). En contrepartie : l'onde s'atténue dans les grands vols, l'alignement monte à 1,00, le vol reste plus large que haut et l'inclinaison des oiseaux sous l'effet de l'inertie est seulement visuelle. L'échange réciproque entre voisins est une adaptation propre à ce projet.
 
 À un pas de 50 ms, l'inertie disloque le vol : le pas est donc limité à 33 ms quand le calcul ne suit pas.
 
@@ -84,11 +84,21 @@ Au-delà de 1/60 s de pas, un tiers des oiseaux au plus revoit ses voisins à ch
 
 ## Forme du vol
 
-Les vols réels reconstruits en 3D ([Ballerini 2008](https://arxiv.org/abs/0802.1667), dix vols de 450 à 2 600 oiseaux) ont des proportions épaisseur : largeur : longueur proches de 1 : 2,8 : 5,6, quelle que soit leur taille. Ici, en écarts types sur les axes principaux, avec inertie : environ 1 : 3,1 : 4,1 à 400 oiseaux, 1 : 3,5 : 5,5 à 2 000 et 1 : 1,8 : 5,4 à 30 000, une taille que l'étude ne couvre pas. Surveillé par `test/shape.test.js`.
+Les vols réels reconstruits en 3D ([Ballerini 2008](https://arxiv.org/abs/0802.1667), dix vols de 450 à 2 600 oiseaux) ont des proportions épaisseur : largeur : longueur proches de 1 : 2,8 : 5,6, un plan à peu près horizontal qui penche en virage, et des oiseaux plus serrés au bord qu'au centre.
 
-Ce qui l'obtient (`src/config.js`), sans toucher aux valeurs de l'article : le rappel vers l'altitude du dortoir porte pour moitié sur le centre du vol et non sur chaque oiseau (`heightShare`, une adaptation propre à ce projet), la cohésion verticale vaut 1,07 (`flatten`), le frein vertical 0,2 (`verticalDamping`) et l'inertie de virage est plus amortie (`spinDamping` 1,5).
+| Oiseaux | Proportions simulées | Plus proche voisin, cœur → bord |
+|---|---|---|
+| 400 | 1 : 2,5 : 3,7 | 1,03 → 0,94 m |
+| 2 000 | 1 : 3 : 5,5 | 1,07 → 0,97 m |
+| 30 000 (hors étude) | 1 : 1,9 : 5,6 | 0,91 → 0,92 m (bord pas plus dense) |
 
-Écarts restants : le plan du vol reste parfaitement horizontal (les vols réels penchent un peu, surtout en virage), et le bord n'y est pas plus dense que l'intérieur, contrairement aux observations.
+En virage, le plan du vol penche à peu près autant que les oiseaux (4 à 5°). Les vols réels penchent davantage en moyenne (environ 20°), parce qu'ils virent plus serré. Surveillé par `test/shape.test.js`.
+
+Ce qui l'obtient (`src/config.js`) :
+
+- **plan des ailes** (`wingPlane`) : chaque oiseau rappelle ses voisins dans le plan de ses ailes, qui s'incline en virage. C'est l'hypothèse avancée par l'étude, mise en force par ce projet ;
+- **bord** : au-delà d'une centralité de 0,55 (`criticalCentrality`, 0,35 dans l'article), un oiseau a la cohésion entière et se sépare moins (`edgeSeparation`) ;
+- **épaisseur** : rappel d'altitude porté pour moitié sur le centre du vol (`heightShare`), cohésion verticale 1,45 (`flatten`), frein vertical 0,2, inertie de virage plus amortie (`spinDamping` 1,5).
 
 ## Mesures
 

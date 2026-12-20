@@ -50,6 +50,7 @@ export class Flock {
     this.cruise = new Float32Array(n);
     this.nb = new Int32Array(n * K);
     this.nbCount = new Uint8Array(n);
+    this.off = new Float32Array(n * 3); // centre des voisins, vu depuis l'oiseau
     this.border = new Float32Array(n); // centralité 0..1 (1 = bord)
     this.alarm = new Float32Array(n); // >0 : en manœuvre ; <0 : réfractaire
     this.alarmSide = new Int8Array(n);
@@ -277,13 +278,18 @@ export class Flock {
       }
     }
 
-    const sep = p.separationWeight * p.separationGain;
+    let sep = p.separationWeight * p.separationGain;
     const noise = p.noiseWeight * p.noiseGain;
     let fx = 0, fy = 0, fz = 0;
     if (count > 0) {
       const inv = 1 / count;
       const centrality = len(ux, uy, uz) * inv;
       this.border[i] = centrality;
+      // au bord, on se serre davantage : le vol est plus dense à sa surface qu'en son cœur
+      if (centrality > p.criticalCentrality) sep *= p.edgeSeparation;
+      this.off[i * 3] = cx * inv;
+      this.off[i * 3 + 1] = cy * inv;
+      this.off[i * 3 + 2] = cz * inv;
       // moins de cohésion à l'intérieur du vol, pleine au bord
       const coh = centrality > p.criticalCentrality ? centrality : centrality * 0.28;
       const cl = len(cx, cy, cz) || 1;
@@ -934,6 +940,20 @@ export class Flock {
       fy -= p.roostV * Math.max(-1, Math.min(1, (level - height) / 25));
       if (ground > 2 && y - ground < 22) fy += 0.6 * Math.min(1.3, 1 - (y - ground) / 22);
       fy -= vy * p.mass * p.verticalDamping; // vol quasi horizontal
+
+      // Garder ses voisins dans le plan de ses ailes (hypothèse de Ballerini 2008) : quand le vol
+      // s'incline pour virer, ce plan s'incline et la forme avec lui. Rien ne change en palier. Le
+      // roulis est moyenné avec celui des voisins : pris seul, son bruit emballe le mécanisme.
+      let tilt = this.roll[i];
+      for (let m = 0; m < this.nbCount[i]; m++) tilt += this.roll[this.nb[i * K + m]];
+      tilt /= this.nbCount[i] + 1;
+      const cl = Math.cos(tilt), sl = Math.sin(tilt), flat = Math.sqrt(fwx * fwx + fwz * fwz) || 1;
+      const ux = (-fwz / flat) * sl, uz = (fwx / flat) * sl; // « haut » de l'aile : (ux, cl, uz)
+      const oy = this.off[i3 + 1];
+      const h = this.off[i3] * ux + oy * cl + this.off[i3 + 2] * uz;
+      fx += p.wingPlane * h * ux;
+      fy += p.wingPlane * (h * cl - oy);
+      fz += p.wingPlane * h * uz;
 
       // enveloppe douce, plus lâche pour laisser rubans et scissions
       cx = band.x; cy = band.y; cz = band.z;

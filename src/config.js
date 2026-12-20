@@ -17,7 +17,6 @@ export const PARAMS = {
   alignWeight: 0.5, // N
   cohesionWeight: 1, // N
   noiseWeight: 0.02, // N
-  criticalCentrality: 0.35,
   roostH: 0.01, // N/m
   roostV: 0.2, // N
   // réglage
@@ -30,7 +29,10 @@ export const PARAMS = {
   maxRoll: 75, // degrés
   roostHeight: 46, // m
   // forme du vol : réglés pour approcher les proportions observées (voir test/shape.test.js)
-  flatten: 1.07, // poids de la cohésion verticale (1 = comme à l'horizontale)
+  flatten: 1.45, // poids de la cohésion verticale (1 = comme à l'horizontale)
+  criticalCentrality: 0.55, // au-delà, un oiseau est « au bord » (0,35 dans l'article)
+  edgeSeparation: 0.45, // séparation des oiseaux du bord : ils se serrent davantage
+  wingPlane: 0.5, // rappel des voisins dans le plan des ailes, qui penche en virage
   verticalDamping: 0.2, // 1/s, frein sur les montées et descentes
   heightShare: 0.5, // part du rappel d'altitude prise sur l'oiseau, le reste sur le centre du vol
   // vol du faucon : choix du projet, pas des mesures
