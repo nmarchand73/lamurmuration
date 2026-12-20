@@ -76,11 +76,17 @@ Lumière (`src/light.js`) : l'étalonnage dépend du moment (heure dorée, chass
 
 ## Inertie de virage
 
-La case **Inertie** ajoute une inertie de virage, d'après Attanasi 2014. Elle est cochée par défaut. Avec elle, un virage lancé par 10 oiseaux se propage à environ 10 à 15 m/s (10 à 20 m/s observés). En contrepartie : l'onde s'atténue dans les grands vols, l'alignement monte à 1,00, le vol s'aplatit beaucoup (vers 1 : 10 : 12 à 2 000 oiseaux) et l'inclinaison des oiseaux sous l'effet de l'inertie est seulement visuelle. L'échange réciproque entre voisins est une adaptation propre à ce projet.
+La case **Inertie** ajoute une inertie de virage, d'après Attanasi 2014. Elle est cochée par défaut. Avec elle, un virage lancé par 10 oiseaux se propage à environ 10 à 15 m/s (10 à 20 m/s observés). En contrepartie : l'onde s'atténue dans les grands vols, l'alignement monte à 1,00, le vol reste plus large que haut et l'inclinaison des oiseaux sous l'effet de l'inertie est seulement visuelle. L'échange réciproque entre voisins est une adaptation propre à ce projet.
 
 À un pas de 50 ms, l'inertie disloque le vol : le pas est donc limité à 33 ms quand le calcul ne suit pas.
 
 Au-delà de 1/60 s de pas, un tiers des oiseaux au plus revoit ses voisins à chaque pas : le coût d'un pas reste stable, mais le temps de réaction dépasse les 50 ms de l'article.
+
+## Forme du vol
+
+Les vols réels reconstruits en 3D ([Ballerini 2008](https://arxiv.org/abs/0802.1667), dix vols de 450 à 2 600 oiseaux) ont des proportions épaisseur : largeur : longueur proches de 1 : 2,8 : 5,6, quelle que soit leur taille. Ici, en écarts types sur les axes principaux, avec inertie : environ 1 : 2,2 : 3,5 à 400 oiseaux, 1 : 4 : 5,6 à 2 000 et 1 : 4,5 : 6 à 30 000, une taille que l'étude ne couvre pas. Deux réglages du projet l'obtiennent, sans toucher aux valeurs de l'article : `flatten` et `verticalDamping` (`src/config.js`). Surveillé par `test/shape.test.js`.
+
+Écarts restants : le vol est un peu trop large par rapport à son épaisseur, et son plan reste parfaitement horizontal (les vols réels penchent un peu, surtout en virage).
 
 ## Mesures
 

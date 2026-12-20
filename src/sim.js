@@ -930,7 +930,7 @@ export class Flock {
       const height = Math.max(p.roostHeight, ground + 30);
       fy -= p.roostV * Math.max(-1, Math.min(1, (y - height) / 25));
       if (ground > 2 && y - ground < 22) fy += 0.6 * Math.min(1.3, 1 - (y - ground) / 22);
-      fy -= vy * p.mass * 1.35; // vol quasi horizontal
+      fy -= vy * p.mass * p.verticalDamping; // vol quasi horizontal
 
       // enveloppe douce, plus lâche pour laisser rubans et scissions
       cx = band.x; cy = band.y; cz = band.z;

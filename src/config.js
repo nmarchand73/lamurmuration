@@ -29,7 +29,9 @@ export const PARAMS = {
   rollOutRate: 4, // 1/s
   maxRoll: 75, // degrés
   roostHeight: 46, // m
-  flatten: 1.22, // cohésion verticale : vols aplatis, un peu plus d'épaisseur en virage
+  // forme du vol : réglés pour approcher les proportions observées (voir test/shape.test.js)
+  flatten: 0.8, // poids de la cohésion verticale (1 = comme à l'horizontale)
+  verticalDamping: 0.5, // 1/s, frein sur les montées et descentes
   // vol du faucon : choix du projet, pas des mesures
   falconThrust: 12, // m/s², poussée des battements d'ailes
   falconDrag: 0.01, // 1/m, ailes ouvertes (≈ 35 m/s au plus en palier)
