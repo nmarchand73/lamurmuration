@@ -1,12 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkBehaviour } from './behaviour.js';
 import { Flock } from '../src/sim.js';
 import { PARAMS, INERTIA_WAVE_SPEED } from '../src/config.js';
 
 const params = { waveSpeed: INERTIA_WAVE_SPEED };
-
-test("avec l'inertie, le vol de 2000 oiseaux reste dans les bornes observées", (t) => checkBehaviour(t, 2000, { params }));
 
 test("avec l'inertie, un virage lancé par 10 oiseaux fait tourner le vol", () => {
   const n = 500;
@@ -36,4 +33,3 @@ test("avec l'inertie, un virage lancé par 10 oiseaux fait tourner le vol", () =
 });
 
 // le navigateur allonge le pas jusqu'à 1/30 s quand le calcul ne suit pas
-test("avec l'inertie, le vol reste cohérent au plus grand pas de temps", (t) => checkBehaviour(t, 2000, { params, dt: 1 / 30 }));

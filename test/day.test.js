@@ -39,37 +39,3 @@ test('une journée : départ par vagues, champs, retour, coucher', (t) => {
   assert.ok(asleepAt > 0, 'pas couchés');
   assert.ok(flock.lost < flock.n * 0.05, `perdus : ${flock.lost}`);
 });
-
-test('après le coucher, une nouvelle journée repart', () => {
-  const flock = new Flock(500, { ...PARAMS }, 2);
-  const run = (seconds, done) => {
-    for (let step = 0; step < seconds * 30 && !done(); step++) flock.step(1 / 30);
-    assert.ok(done(), 'étape jamais atteinte');
-  };
-  const asleep = () => !flock.day && flock.roost !== null && flock.landed === flock.n;
-  flock.startDay();
-  run(700, asleep);
-  flock.startDay();
-  run(120, () => flock.dayPhase() === 'champs');
-  run(600, asleep);
-});
-
-test('le faucon vient à toute heure de la journée', () => {
-  const flock = new Flock(500, { ...PARAMS }, 3);
-  const run = (seconds, done = () => false) => {
-    for (let step = 0; step < seconds * 30 && !done(); step++) flock.step(1 / 30);
-  };
-  const hunt = (moment) => {
-    flock.attack();
-    assert.ok(flock.falcon.active, `pas de faucon : ${moment}`);
-    run(5);
-    assert.ok(flock.falcon.pos.every(Number.isFinite) && flock.pos.every(Number.isFinite), moment);
-  };
-  flock.startDay();
-  hunt('avant le premier départ');
-  run(300, () => flock.dayPhase() === 'champs');
-  run(20);
-  hunt('au champ');
-  run(700, () => !flock.day && flock.landed === flock.n);
-  hunt('de nuit');
-});

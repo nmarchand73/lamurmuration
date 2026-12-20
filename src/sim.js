@@ -928,7 +928,10 @@ export class Flock {
         ground = Math.max(groundAt(x, z), groundAt(x + vx * 2, z + vz * 2), groundAt(x + vx * 4, z + vz * 4));
       }
       const height = Math.max(p.roostHeight, ground + 30);
-      fy -= p.roostV * Math.max(-1, Math.min(1, (y - height) / 25));
+      // Rappel vers l'altitude du dortoir, partagé entre l'oiseau et le centre de son vol : appliqué à
+      // chacun seul, il écrasait le vol en galette.
+      const level = p.heightShare * y + (1 - p.heightShare) * flocks[group[i]].y;
+      fy -= p.roostV * Math.max(-1, Math.min(1, (level - height) / 25));
       if (ground > 2 && y - ground < 22) fy += 0.6 * Math.min(1.3, 1 - (y - ground) / 22);
       fy -= vy * p.mass * p.verticalDamping; // vol quasi horizontal
 

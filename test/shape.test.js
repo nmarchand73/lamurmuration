@@ -16,6 +16,6 @@ test('la forme du vol reste proche des proportions observées', (t) => {
   const median = (key) => samples.map((m) => m[key]).sort((a, b) => a - b)[samples.length >> 1];
   const width = median('ratio2'), length = median('ratio3');
   t.diagnostic(`proportions médianes 1 : ${width.toFixed(1)} : ${length.toFixed(1)}`);
-  assert.ok(width >= 2 && width <= 5, `largeur / épaisseur ${width.toFixed(1)}`);
-  assert.ok(length >= 4 && length <= 8, `longueur / épaisseur ${length.toFixed(1)}`);
+  assert.ok(width >= 2 && width <= 4.5, `largeur / épaisseur ${width.toFixed(1)}`);
+  assert.ok(length >= 4 && length <= 7, `longueur / épaisseur ${length.toFixed(1)}`);
 });

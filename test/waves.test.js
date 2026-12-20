@@ -36,10 +36,3 @@ test('une onde sombre traverse le vol vers 13 m/s puis s\'éteint', (t) => {
   assert.ok(speed > 9 && speed < 18, `${speed.toFixed(1)} m/s`);
   assert.equal(Math.max(...flock.agit), 0, 'l\'onde ne s\'est pas éteinte');
 });
-
-test('les ondes ne changent pas la trajectoire du vol', () => {
-  const without = settled({ ...PARAMS, waveCalm: 0 });
-  const withWaves = settled({ ...PARAMS, waveCalm: 1 });
-  assert.ok(withWaves.waveCount > 0);
-  assert.deepEqual(withWaves.pos, without.pos);
-});

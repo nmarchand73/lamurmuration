@@ -46,7 +46,7 @@ Cliquer sur « Cinéma » lance la journée depuis l'aube (sauf si une journée 
 npm install
 npm run dev       # puis ouvrir l'adresse affichée (http://localhost:5173 par défaut)
 npm run metrics   # mesures hors écran : npm run metrics -- 2000 60
-npm test          # comportement du vol à 2 000, 16 000 et 30 000 oiseaux
+npm test          # les tests clés : vol, forme, voisins répartis (30 000), virage, faucon, journée, ondes
 npm run waves     # vitesse des ondes : npm run waves -- <oiseaux> <initiateurs> <tirage>
 npm run smoketest # parcours UI Playwright (demande `npx playwright install`)
 ```
@@ -76,7 +76,7 @@ Lumière (`src/light.js`) : l'étalonnage dépend du moment (heure dorée, chass
 
 ## Inertie de virage
 
-La case **Inertie** ajoute une inertie de virage, d'après Attanasi 2014. Elle est cochée par défaut. Avec elle, un virage lancé par 10 oiseaux se propage à environ 10 à 15 m/s (10 à 20 m/s observés). En contrepartie : l'onde s'atténue dans les grands vols, l'alignement monte à 1,00, le vol reste plus large que haut et l'inclinaison des oiseaux sous l'effet de l'inertie est seulement visuelle. L'échange réciproque entre voisins est une adaptation propre à ce projet.
+La case **Inertie** ajoute une inertie de virage, d'après Attanasi 2014. Elle est cochée par défaut. Avec elle, un virage lancé par 10 oiseaux se propage à environ 8 à 15 m/s (10 à 20 m/s observés). En contrepartie : l'onde s'atténue dans les grands vols, l'alignement monte à 1,00, le vol reste plus large que haut et l'inclinaison des oiseaux sous l'effet de l'inertie est seulement visuelle. L'échange réciproque entre voisins est une adaptation propre à ce projet.
 
 À un pas de 50 ms, l'inertie disloque le vol : le pas est donc limité à 33 ms quand le calcul ne suit pas.
 
@@ -84,9 +84,11 @@ Au-delà de 1/60 s de pas, un tiers des oiseaux au plus revoit ses voisins à ch
 
 ## Forme du vol
 
-Les vols réels reconstruits en 3D ([Ballerini 2008](https://arxiv.org/abs/0802.1667), dix vols de 450 à 2 600 oiseaux) ont des proportions épaisseur : largeur : longueur proches de 1 : 2,8 : 5,6, quelle que soit leur taille. Ici, en écarts types sur les axes principaux, avec inertie : environ 1 : 2,2 : 3,5 à 400 oiseaux, 1 : 4 : 5,6 à 2 000 et 1 : 4,5 : 6 à 30 000, une taille que l'étude ne couvre pas. Deux réglages du projet l'obtiennent, sans toucher aux valeurs de l'article : `flatten` et `verticalDamping` (`src/config.js`). Surveillé par `test/shape.test.js`.
+Les vols réels reconstruits en 3D ([Ballerini 2008](https://arxiv.org/abs/0802.1667), dix vols de 450 à 2 600 oiseaux) ont des proportions épaisseur : largeur : longueur proches de 1 : 2,8 : 5,6, quelle que soit leur taille. Ici, en écarts types sur les axes principaux, avec inertie : environ 1 : 3,1 : 4,1 à 400 oiseaux, 1 : 3,5 : 5,5 à 2 000 et 1 : 1,8 : 5,4 à 30 000, une taille que l'étude ne couvre pas. Surveillé par `test/shape.test.js`.
 
-Écarts restants : le vol est un peu trop large par rapport à son épaisseur, et son plan reste parfaitement horizontal (les vols réels penchent un peu, surtout en virage).
+Ce qui l'obtient (`src/config.js`), sans toucher aux valeurs de l'article : le rappel vers l'altitude du dortoir porte pour moitié sur le centre du vol et non sur chaque oiseau (`heightShare`, une adaptation propre à ce projet), la cohésion verticale vaut 1,07 (`flatten`), le frein vertical 0,2 (`verticalDamping`) et l'inertie de virage est plus amortie (`spinDamping` 1,5).
+
+Écarts restants : le plan du vol reste parfaitement horizontal (les vols réels penchent un peu, surtout en virage), et le bord n'y est pas plus dense que l'intérieur, contrairement aux observations.
 
 ## Mesures
 

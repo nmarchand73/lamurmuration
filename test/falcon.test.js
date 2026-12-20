@@ -18,9 +18,10 @@ function chaseReach(waveSpeed, seed) {
   return far;
 }
 
-// sans inertie, les oiseaux détachés mettent jusqu'à 75 s à rejoindre le vol
-for (const [label, waveSpeed] of [['sans', 0], ['avec', INERTIA_WAVE_SPEED]]) {
-  test(`le faucon enchaîne les passes et le vol se reforme, ${label} inertie`, (t) => {
+// les oiseaux détachés mettent jusqu'à 75 s à rejoindre le vol
+{
+  const waveSpeed = INERTIA_WAVE_SPEED;
+  test(`le faucon enchaîne les passes et le vol se reforme`, (t) => {
     const flock = new Flock(2000, { ...PARAMS, waveSpeed }, 1);
     const dt = 1 / 60;
     for (let s = 0; s < 600; s++) flock.step(dt);

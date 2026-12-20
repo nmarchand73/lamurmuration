@@ -30,8 +30,9 @@ export const PARAMS = {
   maxRoll: 75, // degrés
   roostHeight: 46, // m
   // forme du vol : réglés pour approcher les proportions observées (voir test/shape.test.js)
-  flatten: 0.8, // poids de la cohésion verticale (1 = comme à l'horizontale)
-  verticalDamping: 0.5, // 1/s, frein sur les montées et descentes
+  flatten: 1.07, // poids de la cohésion verticale (1 = comme à l'horizontale)
+  verticalDamping: 0.2, // 1/s, frein sur les montées et descentes
+  heightShare: 0.5, // part du rappel d'altitude prise sur l'oiseau, le reste sur le centre du vol
   // vol du faucon : choix du projet, pas des mesures
   falconThrust: 12, // m/s², poussée des battements d'ailes
   falconDrag: 0.01, // 1/m, ailes ouvertes (≈ 35 m/s au plus en palier)
@@ -51,7 +52,7 @@ export const PARAMS = {
   alarmRadius: 12, // m
   spectacle: false, // formes chorégraphiées (ruban, vide, scission)
   waveSpeed: INERTIA_WAVE_SPEED, // inertie de virage (case « Inertie ») ; 0 = sans
-  spinDamping: 0.3, // 1/s, amortissement du taux de virage
+  spinDamping: 1.5, // 1/s, amortissement du taux de virage
   spinDampingAlarm: 4, // 1/s, pendant et juste après une fuite
   speedScale: 1, // multiplicateur de la vitesse de croisière
   cruiseSpread: 0.04, // écart des vitesses de croisière entre oiseaux (0,04 = ± 2 %)

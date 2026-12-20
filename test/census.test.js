@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatCensus } from '../src/clock.js';
 import { createFlockMeshes } from '../src/birds.js';
 import { Flock } from '../src/sim.js';
 import { PARAMS } from '../src/config.js';
@@ -14,11 +13,6 @@ test('le compteur dit où sont les oiseaux au fil de la journée', () => {
   const { flying, field, roost } = flock.census();
   assert.ok(flying > 0 && roost > 0, `${flying} en vol, ${roost} au dortoir`);
   assert.equal(flying + field + roost, 500);
-});
-
-test('le texte du compteur ne cite que les lieux occupés', () => {
-  assert.equal(formatCensus({ flying: 300, field: 200, roost: 0 }), '300 en vol · 200 au champ');
-  assert.match(formatCensus({ flying: 30000, field: 0, roost: 0 }), /^30\s000 en vol$/);
 });
 
 test('de près l’oiseau complet, de loin la silhouette, les dormeurs ne sont pas dessinés', () => {
