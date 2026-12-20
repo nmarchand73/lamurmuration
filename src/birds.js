@@ -61,6 +61,42 @@ export function createBirdGeometry() {
   return geometry;
 }
 
+// Silhouette pour les oiseaux lointains : corps en losange et ailes en deux segments, 18 sommets
+// au lieu de 62. Même envergure, même shader : le battement et les ondes restent identiques.
+export function createFarBirdGeometry() {
+  const positions = [], normals = [], wings = [], index = [];
+  const vertex = (p, n, wing) => {
+    positions.push(...p);
+    normals.push(...n);
+    wings.push(wing);
+    return wings.length - 1;
+  };
+  const nose = vertex([0, 0.001, 0.165], [0, 0, 1], 0);
+  const tail = vertex([0, 0.006, -0.128], [0, 0, -1], 0);
+  const sides = [[0, 0.042, 0, 1], [-0.042, 0, -1, 0], [0, -0.042, 0, -1], [0.042, 0, 1, 0]]
+    .map(([x, y, nx, ny]) => vertex([x, y, 0.015], [nx, ny, 0], 0));
+  for (let k = 0; k < 4; k++) {
+    const a = sides[k], b = sides[(k + 1) % 4];
+    index.push(nose, a, b, tail, b, a);
+  }
+  const stations = [[0.02, 0.066, -0.075], [0.128, 0.027, -0.056], [0.214, -0.05, -0.069]];
+  for (const s of [-1, 1]) {
+    const wing = stations.map(([x, front, back]) => {
+      const w = 0.2 + 0.8 * (x / 0.214);
+      return [vertex([s * x, 0.008, front], [0, 1, 0], w), vertex([s * x, 0.006, back], [0, 1, 0], w)];
+    });
+    for (let i = 0; i < stations.length - 1; i++) {
+      index.push(wing[i][0], wing[i + 1][0], wing[i][1], wing[i][1], wing[i + 1][0], wing[i + 1][1]);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('wing', new THREE.Float32BufferAttribute(wings, 1));
+  geometry.setIndex(index);
+  return geometry;
+}
+
 const birdVertex = /* glsl */ `
   attribute vec3 iPos;
   attribute vec3 iVel;
@@ -232,22 +268,67 @@ export function createBirdMaterial(uniforms) {
   });
 }
 
-export function bindFlockAttributes(geometry, pos, vel, roll, seeds, wave) {
-  const iPos = new THREE.InstancedBufferAttribute(pos, 3);
-  const iVel = new THREE.InstancedBufferAttribute(vel, 3);
-  const iRoll = new THREE.InstancedBufferAttribute(roll, 1);
-  const iSeed = new THREE.InstancedBufferAttribute(seeds, 1);
-  iPos.setUsage(THREE.DynamicDrawUsage);
-  iVel.setUsage(THREE.DynamicDrawUsage);
-  iRoll.setUsage(THREE.DynamicDrawUsage);
-  const iWave = new THREE.InstancedBufferAttribute(wave, 1);
-  iWave.setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('iWave', iWave);
-  geometry.setAttribute('iPos', iPos);
-  geometry.setAttribute('iVel', iVel);
-  geometry.setAttribute('iRoll', iRoll);
-  geometry.setAttribute('iSeed', iSeed);
-  return { iPos, iVel, iRoll, iWave };
+// au-delà de cette distance (objectif de 48°), un oiseau ne fait plus qu'une trentaine de pixels
+export const LOD_DISTANCE = 40;
+const ITEMS = { iPos: 3, iVel: 3, iRoll: 1, iSeed: 1, iWave: 1 };
+
+function createLevel(base, material, n) {
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.index = base.index;
+  for (const name of Object.keys(base.attributes)) geometry.setAttribute(name, base.attributes[name]);
+  for (const [name, size] of Object.entries(ITEMS)) {
+    const attribute = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size);
+    attribute.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute(name, attribute);
+  }
+  geometry.instanceCount = 0;
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+// Deux dessins du même vol : l'oiseau complet près de la caméra, la silhouette au loin. À chaque
+// image on répartit les oiseaux entre les deux ; ceux qui dorment (cachés sous l'eau) sont omis.
+export function createFlockMeshes(n, material) {
+  const seeds = makeSeeds(n);
+  const meshes = [createBirdGeometry(), createFarBirdGeometry()].map((base) => createLevel(base, material, n));
+  const levels = meshes.map((mesh) => mesh.geometry);
+  const arrays = levels.map((geometry) => Object.keys(ITEMS).map((name) => geometry.attributes[name].array));
+  const counts = [0, 0];
+
+  function update({ pos, vel, roll, agit }, eye, near = LOD_DISTANCE) {
+    const near2 = near * near;
+    counts[0] = 0;
+    counts[1] = 0;
+    for (let i = 0; i < n; i++) {
+      const i3 = i * 3;
+      const x = pos[i3], y = pos[i3 + 1], z = pos[i3 + 2];
+      if (y < -40) continue;
+      const level = (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2 < near2 ? 0 : 1;
+      const k = counts[level]++, k3 = k * 3;
+      const [iPos, iVel, iRoll, iSeed, iWave] = arrays[level];
+      iPos[k3] = x; iPos[k3 + 1] = y; iPos[k3 + 2] = z;
+      iVel[k3] = vel[i3]; iVel[k3 + 1] = vel[i3 + 1]; iVel[k3 + 2] = vel[i3 + 2];
+      iRoll[k] = roll[i];
+      iSeed[k] = seeds[i];
+      iWave[k] = agit[i];
+    }
+    levels.forEach((geometry, level) => {
+      const count = counts[level];
+      geometry.instanceCount = count;
+      meshes[level].visible = count > 0;
+      if (!count) return;
+      for (const [name, size] of Object.entries(ITEMS)) {
+        const attribute = geometry.attributes[name];
+        attribute.clearUpdateRanges();
+        attribute.addUpdateRange(0, count * size); // seule la partie utilisée part au GPU
+        attribute.needsUpdate = true;
+      }
+    });
+  }
+
+  const dispose = () => levels.forEach((geometry) => geometry.dispose());
+  return { meshes, counts, update, dispose };
 }
 
 export function makeSeeds(n) {

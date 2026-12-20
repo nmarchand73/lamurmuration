@@ -29,3 +29,11 @@ export function createClock() {
     return format(shown);
   };
 }
+
+// « 18 000 en vol · 12 000 au champ » : on ne cite que les lieux occupés
+export function formatCensus({ flying, field, roost }) {
+  return [[flying, 'en vol'], [field, 'au champ'], [roost, 'au dortoir']]
+    .filter(([count]) => count > 0)
+    .map(([count, place]) => `${count.toLocaleString('fr-FR')} ${place}`)
+    .join(' · ');
+}

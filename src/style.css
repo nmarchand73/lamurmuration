@@ -206,8 +206,10 @@ body.looping.pointing canvas { cursor: default; }
   text-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
   pointer-events: none;
   z-index: 2;
+  text-align: right;
 }
-body.cine #clock { top: 0; height: var(--bar); display: flex; align-items: center; }
+#census { display: block; font-size: 13px; opacity: 0.75; }
+body.cine #clock { top: 0; height: var(--bar); display: flex; flex-direction: column; justify-content: center; }
 
 /* le commentaire, au centre du haut : il reste quand l'interface est cachée */
 #story {

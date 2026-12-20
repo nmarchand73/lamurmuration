@@ -10,6 +10,25 @@ const REFRACTORY = 2.5; // délai avant de pouvoir être ré-alarmé (s)
 // formes chorégraphiées, actives seulement en mode Spectacle (p.spectacle)
 const SHAPE_MODES = ['drift', 'ribbon', 'void', 'split'];
 
+// cases à explorer autour d'un oiseau, anneau par anneau (cubes de plus en plus grands)
+const RINGS = 6;
+const OFFSETS = [];
+const RING_END = [];
+for (let ring = 0; ring <= RINGS; ring++) {
+  for (let dx = -ring; dx <= ring; dx++) {
+    for (let dy = -ring; dy <= ring; dy++) {
+      const onShell = Math.abs(dx) === ring || Math.abs(dy) === ring;
+      const step = onShell || ring === 0 ? 1 : 2 * ring;
+      for (let dz = -ring; dz <= ring; dz += step) OFFSETS.push([dx, dy, dz]);
+    }
+  }
+  RING_END.push(OFFSETS.length);
+}
+// Math.hypot coûte cher dans les boucles appelées des centaines de milliers de fois
+const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
+// numéro exact d'une case (10 bits par axe)
+const cellKey = (x, y, z) => (x & 1023) | ((y & 1023) << 10) | ((z & 1023) << 20);
+
 function mulberry32(a) {
   return () => {
     a = (a + 0x6d2b79f5) | 0;
@@ -51,6 +70,7 @@ export class Flock {
     this.force = new Float32Array(n * 3); // force sociale, tenue entre deux réactions
     this.falcon = { active: false, pos: [0, 0, 0], vel: [0, 0, 0], t: 0 };
     this.pointer = { active: false, pos: [0, 0, 0] };
+    this.external = false; // voisins fournis par des calculateurs auxiliaires
     this.time = 0;
     this.roostX = 0;
     this.roostZ = 0;
@@ -71,8 +91,12 @@ export class Flock {
     let tableSize = 8192;
     while (tableSize < n * 4) tableSize *= 2;
     this.tableSize = tableSize;
-    this.head = new Int32Array(this.tableSize);
-    this.next = new Int32Array(n);
+    // oiseaux rangés case par case : positions et numéros de case contigus en mémoire
+    this.bucketStart = new Int32Array(this.tableSize + 1);
+    this.bucket = new Int32Array(n);
+    this.sortedId = new Int32Array(n);
+    this.sortedKey = new Int32Array(n);
+    this.sortedPos = new Float32Array(n * 3);
     this.bestD = new Float64Array(K);
     this.bestI = new Int32Array(K);
 
@@ -94,70 +118,132 @@ export class Flock {
     return (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (this.tableSize - 1);
   }
 
+  // Tri par comptage : on compte les oiseaux de chaque case, puis on les range à la suite.
   buildGrid() {
-    const { pos, head, next, cell } = this;
-    head.fill(-1);
-    for (let i = 0; i < this.n; i++) {
-      if (this.state[i] !== 0) continue; // le vol ignore ceux qui sont partis se coucher
+    const { n, pos, cell, state, bucketStart, bucket, sortedId, sortedKey, sortedPos } = this;
+    bucketStart.fill(0);
+    for (let i = 0; i < n; i++) {
+      if (state[i] !== 0) continue; // le vol ignore ceux qui sont partis se coucher
       const h = this.hash(
         Math.floor(pos[i * 3] / cell),
         Math.floor(pos[i * 3 + 1] / cell),
         Math.floor(pos[i * 3 + 2] / cell),
       );
-      next[i] = head[h];
-      head[h] = i;
+      bucket[i] = h;
+      bucketStart[h]++;
+    }
+    for (let h = 0, sum = 0; h <= this.tableSize; h++) {
+      sum += bucketStart[h];
+      bucketStart[h] = sum; // fin de la case ; le remplissage la ramène au début
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      if (state[i] !== 0) continue;
+      const s = --bucketStart[bucket[i]];
+      const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+      sortedId[s] = i;
+      sortedKey[s] = cellKey(Math.floor(x / cell), Math.floor(y / cell), Math.floor(z / cell));
+      sortedPos[s * 3] = x;
+      sortedPos[s * 3 + 1] = y;
+      sortedPos[s * 3 + 2] = z;
     }
   }
 
-  // Les k plus proches voisins visibles (hors angle mort), par anneaux de cellules.
+  // Les k plus proches voisins visibles (hors angle mort), par anneaux de cases.
   findNeighbours(i) {
-    const { pos, vel, head, next, cell, bestD, bestI } = this;
+    const { pos, vel, cell, bestD, bestI, bucketStart, sortedId, sortedKey, sortedPos } = this;
     const k = Math.min(this.p.neighbours, K);
     const px = pos[i * 3], py = pos[i * 3 + 1], pz = pos[i * 3 + 2];
-    const vl = Math.hypot(vel[i * 3], vel[i * 3 + 1], vel[i * 3 + 2]) || 1;
+    const vl = len(vel[i * 3], vel[i * 3 + 1], vel[i * 3 + 2]) || 1;
     const fx = vel[i * 3] / vl, fy = vel[i * 3 + 1] / vl, fz = vel[i * 3 + 2] / vl;
     const blind = -Math.cos((this.p.blindAngle * Math.PI) / 180);
     const cx = Math.floor(px / cell), cy = Math.floor(py / cell), cz = Math.floor(pz / cell);
-    let found = 0;
+    // position dans sa propre case
+    const ox = px - cx * cell, oy = py - cy * cell, oz = pz - cz * cell;
+    let found = 0, worst = Infinity;
 
-    for (let ring = 0; ring <= 6; ring++) {
-      for (let dx = -ring; dx <= ring; dx++) {
-        for (let dy = -ring; dy <= ring; dy++) {
-          const onShell = Math.abs(dx) === ring || Math.abs(dy) === ring;
-          const step = onShell || ring === 0 ? 1 : 2 * ring;
-          for (let dz = -ring; dz <= ring; dz += step) {
-            const x = cx + dx, y = cy + dy, z = cz + dz;
-            for (let j = head[this.hash(x, y, z)]; j >= 0; j = next[j]) {
-              if (j === i) continue;
-              // ignore les collisions de hachage (sinon doublons)
-              if (Math.floor(pos[j * 3] / cell) !== x || Math.floor(pos[j * 3 + 1] / cell) !== y ||
-                  Math.floor(pos[j * 3 + 2] / cell) !== z) continue;
-              const rx = pos[j * 3] - px, ry = pos[j * 3 + 1] - py, rz = pos[j * 3 + 2] - pz;
-              const d2 = rx * rx + ry * ry + rz * rz;
-              if (found === k && d2 >= bestD[k - 1]) continue;
-              if (d2 > 0.04 && (rx * fx + ry * fy + rz * fz) / Math.sqrt(d2) < blind) continue;
-              let m = found < k ? found++ : k - 1;
-              while (m > 0 && bestD[m - 1] > d2) {
-                bestD[m] = bestD[m - 1];
-                bestI[m] = bestI[m - 1];
-                m--;
-              }
-              bestD[m] = d2;
-              bestI[m] = j;
-            }
+    for (let ring = 0, o = 0; ring <= RINGS; ring++) {
+      for (; o < RING_END[ring]; o++) {
+        const [dx, dy, dz] = OFFSETS[o];
+        // une case entièrement plus loin que le k-ième voisin n'apporte rien
+        const gx = dx > 0 ? dx * cell - ox : dx < 0 ? ox - (dx + 1) * cell : 0;
+        const gy = dy > 0 ? dy * cell - oy : dy < 0 ? oy - (dy + 1) * cell : 0;
+        const gz = dz > 0 ? dz * cell - oz : dz < 0 ? oz - (dz + 1) * cell : 0;
+        if (gx * gx + gy * gy + gz * gz >= worst) continue;
+        const x = cx + dx, y = cy + dy, z = cz + dz;
+        const h = this.hash(x, y, z), key = cellKey(x, y, z);
+        for (let s = bucketStart[h], end = bucketStart[h + 1]; s < end; s++) {
+          if (sortedKey[s] !== key) continue; // autre case rangée au même endroit
+          const rx = sortedPos[s * 3] - px, ry = sortedPos[s * 3 + 1] - py, rz = sortedPos[s * 3 + 2] - pz;
+          const d2 = rx * rx + ry * ry + rz * rz;
+          if (d2 >= worst) continue;
+          const j = sortedId[s];
+          if (j === i) continue;
+          if (d2 > 0.04 && (rx * fx + ry * fy + rz * fz) / Math.sqrt(d2) < blind) continue;
+          let m = found < k ? found++ : k - 1;
+          while (m > 0 && bestD[m - 1] > d2) {
+            bestD[m] = bestD[m - 1];
+            bestI[m] = bestI[m - 1];
+            m--;
           }
+          bestD[m] = d2;
+          bestI[m] = j;
+          if (found === k) worst = bestD[k - 1];
         }
       }
       // tout ce qui reste est à plus de ring * cell
-      if (found === k && bestD[k - 1] <= (ring * cell) ** 2) break;
+      if (worst <= (ring * cell) ** 2) break;
     }
 
     for (let m = 0; m < found; m++) this.nb[i * K + m] = bestI[m];
     this.nbCount[i] = found;
   }
 
+  // Recherche des voisins confiée à d'autres cœurs : on leur envoie une photo du vol et les oiseaux
+  // qui réagiront au pas suivant, répartis en `parts` lots. Leurs listes arrivent avec un pas de retard.
+  neighbourJobs(dt, parts) {
+    const due = Array.from({ length: parts }, () => []);
+    for (let i = 0; i < this.n; i++) {
+      if (this.state[i] === 0 && this.clock[i] <= dt) due[i % parts].push(i);
+    }
+    return due.map((ids) => ({
+      ids: Int32Array.from(ids),
+      pos: this.pos.slice(),
+      vel: this.vel.slice(),
+      state: this.state.slice(),
+      neighbours: this.p.neighbours,
+      blindAngle: this.p.blindAngle,
+    }));
+  }
+
+  // côté calculateur : la photo reçue remplace son vol, puis il cherche
+  solveNeighbours({ ids, pos, vel, state, neighbours, blindAngle }) {
+    this.pos.set(pos);
+    this.vel.set(vel);
+    this.state.set(state);
+    this.p.neighbours = neighbours;
+    this.p.blindAngle = blindAngle;
+    this.buildGrid();
+    const nb = new Int32Array(ids.length * K);
+    const count = new Uint8Array(ids.length);
+    ids.forEach((i, k) => {
+      this.findNeighbours(i);
+      count[k] = this.nbCount[i];
+      nb.set(this.nb.subarray(i * K, i * K + K), k * K);
+    });
+    return { ids, nb, count };
+  }
+
+  applyNeighbours({ ids, nb, count }) {
+    for (let k = 0; k < ids.length; k++) {
+      const i = ids[k];
+      if (this.state[i] !== 0) continue; // parti entre-temps
+      this.nbCount[i] = count[k];
+      this.nb.set(nb.subarray(k * K, k * K + K), i * K);
+    }
+  }
+
   react(i) {
-    this.findNeighbours(i);
+    if (!this.external) this.findNeighbours(i);
     const { pos, vel, nb, p, force } = this;
     const count = this.nbCount[i];
     let sx = 0, sy = 0, sz = 0; // séparation
@@ -170,14 +256,14 @@ export class Flock {
       const rx = pos[j * 3] - pos[i * 3];
       const ry = pos[j * 3 + 1] - pos[i * 3 + 1];
       const rz = pos[j * 3 + 2] - pos[i * 3 + 2];
-      const d = Math.hypot(rx, ry, rz) || 1e-3;
+      const d = len(rx, ry, rz) || 1e-3;
       if (d < p.separationRadius) {
         const e = d <= p.hardRadius ? 1 : Math.exp(-(((d - p.hardRadius) / p.sigma) ** 2));
         sx -= (rx / d) * e;
         sy -= (ry / d) * e;
         sz -= (rz / d) * e;
       }
-      const s = Math.hypot(vel[j * 3], vel[j * 3 + 1], vel[j * 3 + 2]) || 1;
+      const s = len(vel[j * 3], vel[j * 3 + 1], vel[j * 3 + 2]) || 1;
       ax += vel[j * 3] / s;
       ay += vel[j * 3 + 1] / s;
       az += vel[j * 3 + 2] / s;
@@ -196,16 +282,16 @@ export class Flock {
     let fx = 0, fy = 0, fz = 0;
     if (count > 0) {
       const inv = 1 / count;
-      const centrality = Math.hypot(ux, uy, uz) * inv;
+      const centrality = len(ux, uy, uz) * inv;
       this.border[i] = centrality;
       // moins de cohésion à l'intérieur du vol, pleine au bord
       const coh = centrality > p.criticalCentrality ? centrality : centrality * 0.28;
-      const cl = Math.hypot(cx, cy, cz) || 1;
-      const al = Math.hypot(ax, ay, az) || 1;
+      const cl = len(cx, cy, cz) || 1;
+      const al = len(ax, ay, az) || 1;
       fx = sep * sx * inv + p.cohesionWeight * coh * (cx / cl);
       fy = sep * sy * inv + p.cohesionWeight * coh * p.flatten * (cy / cl);
       fz = sep * sz * inv + p.cohesionWeight * coh * (cz / cl);
-      const s = Math.hypot(vel[i * 3], vel[i * 3 + 1], vel[i * 3 + 2]) || 1;
+      const s = len(vel[i * 3], vel[i * 3 + 1], vel[i * 3 + 2]) || 1;
       fx += p.alignWeight * (ax / al - vel[i * 3] / s);
       fy += p.alignWeight * (ay / al - vel[i * 3 + 1] / s);
       fz += p.alignWeight * (az / al - vel[i * 3 + 2] / s);
@@ -346,6 +432,16 @@ export class Flock {
     this.flying = 0;
     this.landed = n;
     this.day = { time: 0, bands, home: 0 };
+  }
+
+  // où sont les oiseaux, pour le compteur à l'écran
+  census() {
+    let field = 0, roost = 0;
+    for (let i = 0; i < this.n; i++) {
+      if (this.state[i] === 3) field++;
+      else if (this.state[i] === 2) roost++;
+    }
+    return { flying: this.n - field - roost, field, roost };
   }
 
   // l'étape racontée à l'écran
@@ -622,11 +718,11 @@ export class Flock {
     const stiffness = p.waveSpeed ** 2 * 6; // (c / a)² avec a ≈ 1 m, pour 6 voisins
     spinGain.fill(0);
     for (let i = 0; i < n; i++) {
-      const x = vel[i * 3], z = vel[i * 3 + 2], l = Math.hypot(x, z) || 1;
+      const x = vel[i * 3], z = vel[i * 3 + 2], l = len(x, 0, z) || 1;
       for (let m = 0; m < this.nbCount[i]; m++) {
         const j = nb[i * K + m];
         const xj = vel[j * 3], zj = vel[j * 3 + 2];
-        const sin = (x * zj - z * xj) / (l * (Math.hypot(xj, zj) || 1)); // sin(φj − φi)
+        const sin = (x * zj - z * xj) / (l * (len(xj, 0, zj) || 1)); // sin(φj − φi)
         const share = (stiffness * sin) / (2 * p.neighbours);
         spinGain[i] += share;
         spinGain[j] -= share;
@@ -786,7 +882,7 @@ export class Flock {
       const i3 = i * 3;
       const x = pos[i3], y = pos[i3 + 1], z = pos[i3 + 2];
       let vx = vel[i3], vy = vel[i3 + 1], vz = vel[i3 + 2];
-      const speed = Math.hypot(vx, vy, vz) || 1e-3;
+      const speed = len(vx, vy, vz) || 1e-3;
       const fwx = vx / speed, fwy = vy / speed, fwz = vz / speed;
 
       let fx = force[i3], fy = force[i3 + 1], fz = force[i3 + 2];
@@ -795,7 +891,7 @@ export class Flock {
       let course = band.course;
       // un traînard vise lui-même la destination
       if (course && (x - band.x) ** 2 + (z - band.z) ** 2 > 90 * 90) {
-        const tx = band.target[0] - x, tz = band.target[1] - z, d = Math.hypot(tx, tz) || 1;
+        const tx = band.target[0] - x, tz = band.target[1] - z, d = len(tx, 0, tz) || 1;
         course = [tx / d, tz / d];
       }
 
@@ -811,7 +907,7 @@ export class Flock {
 
       // dortoir mobile : hors du rayon, force latérale qui fait virer vers le centre
       const dx = x - this.roostX, dz = z - this.roostZ;
-      const hr = Math.hypot(dx, dz);
+      const hr = len(dx, 0, dz);
       if (course) {
         const side = course[1] * fwx - course[0] * fwz; // >0 : le cap est à droite
         const ahead = course[0] * fwx + course[1] * fwz;
@@ -839,7 +935,7 @@ export class Flock {
       // enveloppe douce, plus lâche pour laisser rubans et scissions
       cx = band.x; cy = band.y; cz = band.z;
       const bdx = x - cx, bdy = y - cy, bdz = z - cz;
-      const bd = Math.hypot(bdx, bdy, bdz);
+      const bd = len(bdx, bdy, bdz);
       if (bd > bound) {
         const pull = Math.min(p.envelopeMax, (bd - bound) * p.envelopePull);
         fx -= (bdx / bd) * pull;
@@ -857,7 +953,7 @@ export class Flock {
         fz += hz * Math.max(-8, Math.min(8, along)) * 0.004;
       } else if (this.shape === 'void') {
         const vdx = x - voidX, vdz = z - voidZ;
-        const vd = Math.hypot(vdx, y - cy, vdz);
+        const vd = len(vdx, y - cy, vdz);
         if (vd < 11) {
           const w = (1 - vd / 11) * 0.55;
           fx += (vdx / (vd || 1)) * w;
@@ -874,7 +970,7 @@ export class Flock {
       // faucon
       if (falcon.active) {
         const rx = x - falcon.pos[0], ry = y - falcon.pos[1], rz = z - falcon.pos[2];
-        const d = Math.hypot(rx, ry, rz);
+        const d = len(rx, ry, rz);
         if (d < p.alarmRadius) {
           const w = (1 - d / p.alarmRadius) * 3;
           fx += (rx / d) * w; fy += (ry / d) * w; fz += (rz / d) * w;
@@ -889,7 +985,7 @@ export class Flock {
       // pointeur : les oiseaux s'écartent, comme une présence au sol
       if (pointer.active) {
         const rx = x - pointer.pos[0], ry = y - pointer.pos[1], rz = z - pointer.pos[2];
-        const d = Math.hypot(rx, ry, rz) || 1e-3;
+        const d = len(rx, ry, rz) || 1e-3;
         if (d < p.pointerRadius) {
           const w = (1 - d / p.pointerRadius) * p.pointerStrength;
           fx += (rx / d) * w;
@@ -901,7 +997,7 @@ export class Flock {
       // accélération, décomposée en : avant, latérale (droite), verticale
       let axx = fx / p.mass, ayy = fy / p.mass, azz = fz / p.mass;
       let rx = -fwz, rz = fwx; // droite = avant × haut
-      const rl = Math.hypot(rx, rz) || 1;
+      const rl = len(rx, 0, rz) || 1;
       rx /= rl; rz /= rl;
       const lat = axx * rx + azz * rz;
 
@@ -927,7 +1023,7 @@ export class Flock {
       vy += ayy * dt;
       vz += azz * dt;
 
-      const ns = Math.hypot(vx, vy, vz) || 1e-3;
+      const ns = len(vx, vy, vz) || 1e-3;
       const minS = 6 * speedScale, maxS = course ? p.travelSpeed + 4 : 16 * speedScale;
       const clamped = Math.max(minS, Math.min(maxS, ns));
       const k = clamped / ns;

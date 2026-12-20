@@ -4,12 +4,12 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'La murmuration' })).toBeVisible();
   await expect(page.locator('canvas')).toBeVisible();
-  await expect.poll(async () => page.evaluate(() => window.murmuration?.flock?.n ?? 0)).toBe(16000);
+  await expect.poll(async () => page.evaluate(() => window.murmuration?.flock?.n ?? 0)).toBe(30000);
   // les réglages sont rangés dans un panneau
   const slider = page.getByRole('slider', { name: "Nombre d'oiseaux" });
   await expect(slider).toBeHidden();
   await page.getByRole('button', { name: 'Réglages' }).click();
-  await expect(slider).toHaveValue('16000');
+  await expect(slider).toHaveValue('30000');
   await page.keyboard.press('Escape');
   await expect(slider).toBeHidden();
 
@@ -81,7 +81,7 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
 
 test('la journée en boucle cache les boutons et se quitte à la souris', async ({ page }) => {
   await page.goto('/');
-  await expect.poll(async () => page.evaluate(() => window.murmuration?.flock?.n ?? 0)).toBe(16000);
+  await expect.poll(async () => page.evaluate(() => window.murmuration?.flock?.n ?? 0)).toBe(30000);
   const title = page.getByRole('heading', { name: 'La murmuration' });
   await page.getByRole('button', { name: 'En boucle' }).click();
   await expect(title).toBeHidden();

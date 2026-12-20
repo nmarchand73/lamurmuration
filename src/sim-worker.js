@@ -2,6 +2,40 @@ import { Flock } from './sim.js';
 import { measure } from './metrics.js';
 
 let flock = null;
+let helpers = [];
+
+// Grands vols seulement : en dessous, un seul cœur tient le temps réel.
+const PARALLEL_FROM = 20000;
+
+function startHelpers() {
+  helpers.forEach((h) => h.worker.terminate());
+  helpers = [];
+  flock.external = false;
+  const cores = self.navigator.hardwareConcurrency || 4;
+  if (flock.n < PARALLEL_FROM || cores < 4 || typeof Worker === 'undefined') return;
+  for (let k = 0; k < Math.min(4, cores - 3); k++) {
+    const helper = { worker: new Worker(new URL('./neighbour-worker.js', import.meta.url), { type: 'module' }), busy: false };
+    helper.worker.onmessage = (event) => {
+      flock.applyNeighbours(event.data);
+      helper.busy = false;
+    };
+    // si un calculateur tombe, le vol reprend la recherche lui-même
+    helper.worker.onerror = () => { flock.external = false; };
+    helper.worker.postMessage({ type: 'init', n: flock.n, params: { ...flock.p } });
+    helpers.push(helper);
+  }
+  flock.external = true;
+}
+
+function askNeighbours(dt) {
+  if (!flock.external) return;
+  flock.neighbourJobs(dt, helpers.length).forEach((job, k) => {
+    const helper = helpers[k];
+    if (helper.busy || !job.ids.length) return; // en retard : ces oiseaux gardent leur liste
+    helper.busy = true;
+    helper.worker.postMessage(job, [job.ids.buffer, job.pos.buffer, job.vel.buffer, job.state.buffer]);
+  });
+}
 
 function postState(doMeasure) {
   const pos = flock.pos.slice();
@@ -30,6 +64,7 @@ function postState(doMeasure) {
     meanVelocity: flock.meanVelocity(),
     shape: flock.shape,
     day: flock.dayPhase(),
+    census: flock.census(),
     roost: { on: flock.roost !== null, angle: flock.roost?.angle, flying: flock.flying, landed: flock.landed },
     metrics: doMeasure ? measure(flock) : null,
   }, [pos.buffer, vel.buffer, roll.buffer, agit.buffer]);
@@ -40,6 +75,7 @@ self.onmessage = (event) => {
   switch (msg.type) {
     case 'init':
       flock = new Flock(msg.n, msg.params, msg.seed);
+      startHelpers();
       postState(false);
       break;
     case 'params':
@@ -74,6 +110,7 @@ self.onmessage = (event) => {
       if (msg.params) Object.assign(flock.p, msg.params);
       flock.step(msg.dt);
       postState(msg.measure);
+      askNeighbours(msg.dt);
       break;
     default: {
       const exhaustive = msg.type;

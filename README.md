@@ -46,7 +46,7 @@ Cliquer sur « Cinéma » lance la journée depuis l'aube (sauf si une journée 
 npm install
 npm run dev       # puis ouvrir l'adresse affichée (http://localhost:5173 par défaut)
 npm run metrics   # mesures hors écran : npm run metrics -- 2000 60
-npm test          # comportement du vol à 2 000 et 16 000 oiseaux
+npm test          # comportement du vol à 2 000, 16 000 et 30 000 oiseaux
 npm run waves     # vitesse des ondes : npm run waves -- <oiseaux> <initiateurs> <tirage>
 npm run smoketest # parcours UI Playwright (demande `npx playwright install`)
 ```
@@ -84,6 +84,14 @@ Au-delà de 1/60 s de pas, un tiers des oiseaux au plus revoit ses voisins à ch
 
 ## Mesures
 
-À 16 000 oiseaux dans Chrome sur un Mac M5 : 60 images/s et 60 pas de simulation par seconde, en temps réel. Le calcul reste donc sur CPU, dans un worker.
+Le vol compte 30 000 oiseaux, l'ordre de grandeur d'un dortoir d'hiver moyen. Sous l'heure, un compteur dit combien sont en vol, au champ ou au dortoir.
+
+À 30 000 dans Chrome sur un Mac M5 : 60 images/s et 54 à 59 pas de simulation par seconde, machine pourtant chargée par ailleurs. Avec un seul cœur, on tombait à 15 à 26 pas, soit un vol au ralenti (le temps réel en demande 30).
+
+Ce qui le permet :
+
+- la recherche des voisins range les oiseaux case par case en mémoire et saute les cases trop lointaines ;
+- à partir de 20 000 oiseaux, elle est répartie sur jusqu'à 4 workers auxiliaires ([src/neighbour-worker.js](src/neighbour-worker.js)). Le vol ne les attend pas : chaque oiseau suit des voisins repérés un pas plus tôt. Aucune mémoire partagée, donc pas d'en-têtes spéciaux à demander à l'hébergeur ;
+- au-delà de 40 m, un oiseau est dessiné par une silhouette de 18 sommets au lieu de 62, et ceux qui dorment ne sont pas dessinés.
 
 Les bornes vérifiées par `npm test` (alignement, plus proche voisin, vitesse, plus grand groupe) sont dans [test/behaviour.js](test/behaviour.js).

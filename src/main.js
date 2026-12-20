@@ -6,7 +6,7 @@ import { createRide } from './ride.js';
 import { createLight } from './light.js';
 import { contextOf } from './cinema.js';
 import { createAmbient } from './ambient.js';
-import { createClock } from './clock.js';
+import { createClock, formatCensus } from './clock.js';
 import { createStory } from './story.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -16,12 +16,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Flock } from './sim.js';
 import { measure } from './metrics.js';
 import { PARAMS, INERTIA_WAVE_SPEED } from './config.js';
-import {
-  bindFlockAttributes,
-  createBirdGeometry,
-  createBirdMaterial,
-  makeSeeds,
-} from './birds.js';
+import { createBirdMaterial, createFlockMeshes, LOD_DISTANCE } from './birds.js';
 import { createWorld, FOG_COLOR, FOG_DENSITY, SUN_DIR } from './world.js';
 import { createSoundscape } from './audio.js';
 import './style.css';
@@ -30,7 +25,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sound = createSoundscape();
 
 const ui = {
-  birds: 16000,
+  birds: 30000,
   pause: false,
   follow: true,
   view: 'sol',
@@ -61,7 +56,6 @@ controls.maxDistance = 420;
 
 const world = await createWorld(scene);
 
-const birdGeometry = createBirdGeometry();
 const birdUniforms = {
   uTime: { value: 0 },
   uScale: { value: 1.55 },
@@ -175,13 +169,19 @@ const renderState = {
 
 let flock = null;
 let worker = null;
-let birds, attrs;
+let birds;
 let workerBusy = false;
 let pendingTime = 0; // temps simulé pas encore envoyé au calcul
 let measureDue = false; // les mesures coûtent cher : une fois par seconde
 // au-delà, la simulation ralentit plutôt que de devenir instable
 const MAX_STEP = 1 / 30; // à 50 ms, avec l'inertie de virage (par défaut), le vol se disloque
 const identity = new THREE.Matrix4();
+
+function showCensus(counts) {
+  const el = document.getElementById('census');
+  const text = formatCensus(counts);
+  if (el.textContent !== text) el.textContent = text;
+}
 
 function applyState(state) {
   renderState.n = state.n;
@@ -196,12 +196,7 @@ function applyState(state) {
   renderState.centroid = state.centroid;
   renderState.meanVelocity = state.meanVelocity;
   if (state.metrics) renderState.metrics = state.metrics;
-  if (attrs && attrs.iPos.array.length === state.pos.length) {
-    attrs.iPos.array.set(state.pos);
-    attrs.iVel.array.set(state.vel);
-    attrs.iRoll.array.set(state.roll);
-    attrs.iWave.array.set(state.agit);
-  }
+  if (state.census) showCensus(state.census);
 }
 
 function startWorker() {
@@ -224,8 +219,8 @@ function startWorker() {
 
 function rebuild() {
   if (birds) {
-    scene.remove(birds);
-    birds.geometry.dispose();
+    scene.remove(...birds.meshes);
+    birds.dispose();
   }
   renderState.pos = new Float32Array(ui.birds * 3);
   renderState.vel = new Float32Array(ui.birds * 3);
@@ -235,14 +230,9 @@ function rebuild() {
   renderState.roost = { on: false, flying: ui.birds, landed: 0 };
   // appelé avant la déclaration des boutons : on les retrouve par leur identifiant
   document.getElementById('roost').textContent = 'Coucher';
-  const geometry = birdGeometry.clone();
-  const seeds = makeSeeds(ui.birds);
-  attrs = bindFlockAttributes(geometry, renderState.pos, renderState.vel, renderState.roll, seeds, renderState.agit);
-  birds = new THREE.InstancedMesh(geometry, birdMaterial, ui.birds);
-  for (let i = 0; i < ui.birds; i++) birds.setMatrixAt(i, identity);
-  birds.instanceMatrix.needsUpdate = true;
-  birds.frustumCulled = false;
-  scene.add(birds);
+  birds = createFlockMeshes(ui.birds, birdMaterial);
+  scene.add(...birds.meshes);
+  showCensus({ flying: ui.birds, field: 0, roost: 0 });
 
   try {
     startWorker();
@@ -261,6 +251,7 @@ function rebuild() {
       centroid: flock.centroid(),
       roost: { on: flock.roost !== null, angle: flock.roost?.angle, flying: flock.flying, landed: flock.landed },
       day: flock.dayPhase(),
+      census: flock.census(),
       meanVelocity: flock.meanVelocity(),
       metrics: null,
     });
@@ -273,7 +264,7 @@ let wingPhase = 0;
 const ride = createRide(camera, { still: reducedMotion });
 const light = createLight(camera, gradePass.uniforms, bloom);
 const clock24 = createClock();
-const clockEl = document.getElementById('clock');
+const clockEl = document.getElementById('hour');
 const storyEl = document.getElementById('story');
 const tell = createStory(storyEl);
 document.getElementById('explain').addEventListener('change', (e) => { storyEl.hidden = !e.target.checked; });
@@ -539,6 +530,7 @@ renderer.setAnimationLoop((now) => {
         centroid: flock.centroid(),
         roost: { on: flock.roost !== null, angle: flock.roost?.angle, flying: flock.flying, landed: flock.landed },
         day: flock.dayPhase(),
+        census: flock.census(),
         meanVelocity: flock.meanVelocity(),
         metrics: measureDue ? measure(flock) : null,
       });
@@ -554,13 +546,6 @@ renderer.setAnimationLoop((now) => {
       renderState.metrics = measure(flock);
       measureDue = false;
     }
-  }
-
-  if (attrs) {
-    attrs.iPos.needsUpdate = true;
-    attrs.iVel.needsUpdate = true;
-    attrs.iRoll.needsUpdate = true;
-    attrs.iWave.needsUpdate = true;
   }
 
   const f = renderState.falcon;
@@ -618,6 +603,9 @@ renderer.setAnimationLoop((now) => {
   const time = clock24(ui.pause ? 0 : real, moment);
   if (time !== clockEl.textContent) clockEl.textContent = time;
   tell(ui.pause ? 0 : real, moment, renderState.falcon.active, Boolean(day));
+  // un objectif serré grossit les oiseaux : la silhouette simple commence alors plus loin
+  const lens = Math.tan((48 * Math.PI) / 360) / Math.tan((camera.getEffectiveFOV() * Math.PI) / 360);
+  birds.update(renderState, camera.position, LOD_DISTANCE * lens);
   world.update(camera, birdUniforms.uTime.value);
   gradePass.uniforms.uTime.value = birdUniforms.uTime.value;
   composer.render();
@@ -659,6 +647,7 @@ renderer.setAnimationLoop((now) => {
 });
 
 window.murmuration = {
+  get drawn() { return { near: birds.counts[0], far: birds.counts[1] }; },
   get flock() {
     return {
       n: renderState.n,
