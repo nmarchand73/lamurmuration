@@ -21,26 +21,28 @@
     <p id="caption" aria-live="polite"></p>
   </section>
   <div class="dock" role="toolbar" aria-label="Contrôles de la murmuration">
+    <p id="hint" aria-hidden="true"></p>
     <div class="group views" role="group" aria-label="Point de vue">
-      <button type="button" data-view="sol" aria-pressed="true">Sol</button>
-      <button type="button" data-view="proche" aria-pressed="false">Proche</button>
-      <button type="button" data-view="dessus" aria-pressed="false">Dessus</button>
-      <button type="button" data-view="cinema" aria-pressed="false">Cinéma</button>
-      <button type="button" data-view="faucon" aria-pressed="false" title="Vue qui suit le faucon">Faucon</button>
-      <button type="button" data-view="oiseau" aria-pressed="false" title="Vue d'un étourneau (V)">Oiseau</button>
+      <span class="group-label" aria-hidden="true">Regarder</span>
+      <button type="button" data-view="sol" aria-pressed="true" data-hint="En spectateur, les pieds sur terre.">Au sol</button>
+      <button type="button" data-view="proche" aria-pressed="false" data-hint="Tout près du vol, pour voir les oiseaux un par un.">De près</button>
+      <button type="button" data-view="dessus" aria-pressed="false" data-hint="Vue plongeante : la forme du vol et le paysage.">D’en haut</button>
+      <button type="button" data-view="cinema" aria-pressed="false" data-hint="Les plans s’enchaînent tout seuls, en format large.">Cinéma</button>
+      <button type="button" data-view="faucon" aria-pressed="false" data-hint="La caméra accompagne le faucon pendant sa chasse.">Suivre le faucon</button>
+      <button type="button" data-view="oiseau" aria-pressed="false" data-hint="À la place d’un étourneau. Recliquer pour en changer (V).">Être un oiseau</button>
     </div>
     <div class="group" role="group" aria-label="Actions">
-      <button type="button" id="falcon" title="Touche F">Lâcher le faucon</button>
-      <button type="button" id="roost">Coucher</button>
-      <button type="button" id="day" title="Une journée en accéléré : départ à l’aube, champs, retour, coucher">Journée</button>
-      <button type="button" id="loop" title="La journée sans fin, sans boutons, en plein écran">En boucle</button>
-      <button type="button" id="pause" aria-pressed="false" title="Espace">Pause</button>
-      <button type="button" id="spectacle" aria-pressed="false" title="Plein écran sans boutons (S)">Spectacle</button>
+      <span class="group-label" aria-hidden="true">Lancer</span>
+      <button type="button" id="falcon" data-hint="Un faucon attaque : le vol s’écarte et ondule (F).">Lâcher le faucon</button>
+      <button type="button" id="roost" data-hint="Le soir seulement : les oiseaux plongent dans les roseaux.">Le coucher</button>
+      <button type="button" id="day" data-hint="De l’aube au coucher en six minutes, avec les boutons.">Toute la journée</button>
+      <button type="button" id="loop" data-hint="La journée recommence sans cesse, sans boutons. Bouger la souris pour sortir.">Plein écran sans fin</button>
+      <button type="button" id="pause" aria-pressed="false" data-hint="Figer l’image (Espace).">Pause</button>
     </div>
     <div class="group" role="group" aria-label="Son et réglages">
-      <button type="button" id="sound" aria-pressed="true">Son</button>
-      <button type="button" id="music" aria-pressed="true">Musique</button>
-      <button type="button" id="settings" aria-expanded="false" aria-controls="panel">Réglages</button>
+      <button type="button" id="sound" aria-pressed="true" data-hint="Couper ou remettre tous les sons.">Son</button>
+      <button type="button" id="music" aria-pressed="true" data-hint="Couper la musique seule, garder les oiseaux.">Musique</button>
+      <button type="button" id="settings" aria-expanded="false" aria-controls="panel" data-hint="Nombre d’oiseaux, vitesse, vent, explications.">Réglages</button>
     </div>
   </div>
   <section id="panel" class="panel" aria-label="Réglages" hidden>
@@ -60,7 +62,7 @@
     <label class="toggle"><input id="explain" type="checkbox" checked> Explications en haut</label>
     <label class="toggle"><input id="inertia" type="checkbox" checked> Inertie de virage</label>
     <button type="button" id="metrics" class="ghost" aria-pressed="false">Mesures</button>
-    <p class="note">Souris : orbite et zoom, le pointeur écarte le vol.<br>F faucon · V oiseau · Espace pause · S spectacle · H interface · M mesures</p>
+    <p class="note">Souris : orbite et zoom, le pointeur écarte le vol.<br>F faucon · V oiseau · Espace pause · H cacher les boutons · M mesures</p>
     <p class="note">Musique : « Gymnopedie No 1 » (Satie), Kevin MacLeod, incompetech.com, CC BY 4.0<br>Cris : M.-L. Taÿ Pamart, R. Hodnett, CC BY-SA 4.0</p>
   </section>
   <div id="clock"><span id="hour" title="Heure estimée dans une vraie journée d’hiver"></span><span id="census"></span></div>

@@ -13,19 +13,19 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
   await page.keyboard.press('Escape');
   await expect(slider).toBeHidden();
 
-  await page.getByRole('button', { name: 'Proche' }).click();
-  await expect(page.getByRole('button', { name: 'Proche' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'De près' }).click();
+  await expect(page.getByRole('button', { name: 'De près' })).toHaveAttribute('aria-pressed', 'true');
 
   // le premier clic lance la musique, le bouton la coupe et la relance
   const music = () => page.evaluate(() => window.murmuration.music);
-  await page.getByRole('button', { name: 'Sol', exact: true }).click();
+  await page.getByRole('button', { name: 'Au sol' }).click();
   await expect.poll(async () => (await music()).time).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Musique' }).click();
   expect((await music()).playing).toBe(false);
   await page.getByRole('button', { name: 'Musique' }).click();
   await expect.poll(async () => (await music()).playing).toBe(true);
 
-  await page.getByRole('button', { name: 'Faucon', exact: true }).click();
+  await page.getByRole('button', { name: 'Suivre le faucon' }).click();
   // cris décodés, et un sifflement quand le faucon pique
   const effects = () => page.evaluate(() => window.murmuration.effects);
   await expect.poll(async () => (await effects()).calls).toBe(true);
@@ -51,25 +51,25 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
   await page.getByRole('button', { name: 'Mesures' }).click();
   await expect(page.locator('#hud')).toContainText('oiseaux', { timeout: 4000 });
 
-  await page.getByRole('button', { name: 'Spectacle' }).click();
+  await page.keyboard.press('KeyH');
   await expect(page.getByRole('heading', { name: 'La murmuration' })).toBeHidden();
-  await page.keyboard.press('KeyS');
+  await page.keyboard.press('KeyH');
   await expect(page.getByRole('heading', { name: 'La murmuration' })).toBeVisible();
 
   // dans la peau d'un oiseau ; un second clic en change, V en sort
   const rider = () => page.evaluate(() => window.murmuration.rider);
-  await page.getByRole('button', { name: 'Oiseau' }).click();
+  await page.getByRole('button', { name: 'Être un oiseau' }).click();
   const resumeRide = page.getByRole('button', { name: 'Reprendre' });
   if (await resumeRide.count()) await resumeRide.click();
   await expect.poll(async () => (await rider())?.distance ?? 99).toBeLessThan(1.5);
   const first = (await rider()).bird;
-  await page.getByRole('button', { name: 'Oiseau' }).click();
+  await page.getByRole('button', { name: 'Être un oiseau' }).click();
   await expect.poll(async () => (await rider()).bird).not.toBe(first);
   await page.keyboard.press('v');
   expect(await rider()).toBeNull();
 
   // le faucon reste disponible au coucher ; « Nouvelle soirée » rend le vol entier
-  await page.getByRole('button', { name: 'Coucher' }).click();
+  await page.getByRole('button', { name: 'Le coucher' }).click();
   const resume = page.getByRole('button', { name: 'Reprendre' });
   if (await resume.count()) await resume.click();
   await expect(page.getByRole('button', { name: 'Lâcher le faucon' })).toBeEnabled();
@@ -83,15 +83,15 @@ test('la journée en boucle cache les boutons et se quitte à la souris', async 
   await page.goto('/');
   await expect.poll(async () => page.evaluate(() => window.murmuration?.flock?.n ?? 0)).toBe(30000);
   const title = page.getByRole('heading', { name: 'La murmuration' });
-  await page.getByRole('button', { name: 'En boucle' }).click();
+  await page.getByRole('button', { name: 'Plein écran sans fin' }).click();
   await expect(title).toBeHidden();
   await expect(page.locator('#subtitle')).toContainText('aube');
   await page.mouse.move(300, 300);
   await page.mouse.move(420, 360);
   await page.getByRole('button', { name: 'Quitter la boucle' }).click();
   await expect(title).toBeVisible();
-  // Spectacle se quitte de la même façon
-  await page.getByRole('button', { name: 'Spectacle' }).click();
+  // les boutons cachés au clavier reviennent de la même façon
+  await page.keyboard.press('KeyH');
   await expect(title).toBeHidden();
   await page.mouse.move(500, 300);
   await page.getByRole('button', { name: 'Afficher les boutons' }).click();

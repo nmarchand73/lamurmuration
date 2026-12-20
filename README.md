@@ -38,7 +38,7 @@ Cliquer sur « Cinéma » lance la journée depuis l'aube (sauf si une journée 
 
 ## Écran d'ambiance
 
-« En boucle » joue la journée sans fin en vue Cinéma, sans boutons, en plein écran, écran maintenu allumé : après 25 s de nuit, l'aube suivante. Bouger la souris fait paraître « Quitter la boucle » (ou touches H, S, Échap).
+« Plein écran sans fin » joue la journée sans fin en vue Cinéma, sans boutons, en plein écran, écran maintenu allumé : après 25 s de nuit, l'aube suivante. Bouger la souris fait paraître « Quitter la boucle » (ou touches H, Échap).
 
 ## Lancer la simulation
 
@@ -51,11 +51,11 @@ npm run waves     # vitesse des ondes : npm run waves -- <oiseaux> <initiateurs>
 npm run smoketest # parcours UI Playwright (demande `npx playwright install`)
 ```
 
-Le modèle de vol reste celui du prototype (voisins topologiques, roulis, faucon), et les virages viennent du dortoir, du vent et du faucon. Les rubans, vides et scissions sont des forces chorégraphiées, actives seulement en mode Spectacle. La simulation tourne dans un worker ; le rendu lit position, vitesse et roulis dans le shader.
+Le modèle de vol reste celui du prototype (voisins topologiques, roulis, faucon), et les virages viennent du dortoir, du vent et du faucon. Les rubans, vides et scissions sont des forces chorégraphiées, qui ne sont plus accessibles depuis l'interface (`p.spectacle`). La simulation tourne dans un worker ; le rendu lit position, vitesse et roulis dans le shader.
 
 Autour du lac, des collines boisées, des montagnes et un arrière-pays planté d'arbres sur environ 2,4 km (arbres simplifiés au loin).
 
-**Journée** (bouton « Journée ») : une journée d'étourneaux en accéléré, en six minutes environ. Le dortoir se vide à l'aube par cinq vagues qui partent dans des directions différentes, chaque bande gagne son champ, fouille l'herbe en faisant passer l'arrière devant, rentre, puis tout le vol fait sa murmuration et se couche. Ce qui est documenté : le départ par vagues rayonnant du dortoir, vu au radar ([Griffiths, « Ring Angels »](https://discovery.ucl.ac.uk/id/eprint/10183870/1/Ring_Angels.pdf), d'après Eastwood et al. 1962), une vitesse d'environ 19 m/s au départ (résumé de la même étude, texte non lu), des trajets de quelques kilomètres à quelques dizaines, l'herbe rase et le « roller feeding » ([RSPB](https://www.rspb.org.uk/birds-and-wildlife/starling), [Wikipédia](https://en.wikipedia.org/wiki/Common_starling)). Ce qui ne l'est pas : les durées sont compressées, les distances réduites à 1 à 1,5 km, le nombre de vagues, leur écart et le temps au champ sont des réglages (`src/config.js`, `day…`), et les bandes ne s'arrêtent pas en route ni sur des fils avant le dortoir. La migration saisonnière n'est pas représentée.
+**Journée** (bouton « Toute la journée ») : une journée d'étourneaux en accéléré, en six minutes environ. Le dortoir se vide à l'aube par cinq vagues qui partent dans des directions différentes, chaque bande gagne son champ, fouille l'herbe en faisant passer l'arrière devant, rentre, puis tout le vol fait sa murmuration et se couche. Ce qui est documenté : le départ par vagues rayonnant du dortoir, vu au radar ([Griffiths, « Ring Angels »](https://discovery.ucl.ac.uk/id/eprint/10183870/1/Ring_Angels.pdf), d'après Eastwood et al. 1962), une vitesse d'environ 19 m/s au départ (résumé de la même étude, texte non lu), des trajets de quelques kilomètres à quelques dizaines, l'herbe rase et le « roller feeding » ([RSPB](https://www.rspb.org.uk/birds-and-wildlife/starling), [Wikipédia](https://en.wikipedia.org/wiki/Common_starling)). Ce qui ne l'est pas : les durées sont compressées, les distances réduites à 1 à 1,5 km, le nombre de vagues, leur écart et le temps au champ sont des réglages (`src/config.js`, `day…`), et les bandes ne s'arrêtent pas en route ni sur des fils avant le dortoir. La migration saisonnière n'est pas représentée.
 
 Le décor utilise un ciel photographique de coucher de soleil et des textures de marais de [Poly Haven](https://polyhaven.com), en licence CC0. Les crédits sont dans `public/env/CREDITS.txt`.
 

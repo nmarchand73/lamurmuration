@@ -30,7 +30,6 @@ const ui = {
   follow: true,
   view: 'sol',
   showMetrics: false,
-  spectacle: false,
   sound: true,
 };
 
@@ -229,7 +228,7 @@ function rebuild() {
   renderState.n = ui.birds;
   renderState.roost = { on: false, flying: ui.birds, landed: 0 };
   // appelé avant la déclaration des boutons : on les retrouve par leur identifiant
-  document.getElementById('roost').textContent = 'Coucher';
+  document.getElementById('roost').textContent = 'Le coucher';
   birds = createFlockMeshes(ui.birds, birdMaterial);
   scene.add(...birds.meshes);
   showCensus({ flying: ui.birds, field: 0, roost: 0 });
@@ -286,7 +285,6 @@ const followInput = document.getElementById('follow');
 const falconBtn = document.getElementById('falcon');
 const pauseBtn = document.getElementById('pause');
 const metricsBtn = document.getElementById('metrics');
-const spectacleBtn = document.getElementById('spectacle');
 const soundBtn = document.getElementById('sound');
 const roostBtn = document.getElementById('roost');
 const hud = document.getElementById('hud');
@@ -331,7 +329,6 @@ metricsBtn.addEventListener('click', () => {
   renderState.metrics = null;
   measureDue = ui.showMetrics;
 });
-spectacleBtn.addEventListener('click', () => setSpectacle(!ui.spectacle));
 const musicBtn = document.getElementById('music');
 const settingsBtn = document.getElementById('settings');
 const panel = document.getElementById('panel');
@@ -354,13 +351,13 @@ function showDay(step) {
   }
 }
 function startDay() {
-  roostBtn.textContent = 'Coucher';
+  roostBtn.textContent = 'Le coucher';
   if (worker) worker.postMessage({ type: 'day' });
   else flock.startDay();
 }
 dayBtn.addEventListener('click', startDay);
 roostBtn.addEventListener('click', () => {
-  if (renderState.roost.on || roostBtn.textContent !== 'Coucher') {
+  if (renderState.roost.on || roostBtn.textContent !== 'Le coucher') {
     rebuild(); // nouvelle soirée : tout le vol repart, de jour
     return;
   }
@@ -402,26 +399,12 @@ function setPause(value) {
   pauseBtn.textContent = ui.pause ? 'Reprendre' : 'Pause';
 }
 
-function setSpectacle(value) {
-  ui.spectacle = value;
-  PARAMS.spectacle = value;
-  spectacleBtn.setAttribute('aria-pressed', String(ui.spectacle));
-  document.body.classList.toggle('ui-hidden', ui.spectacle);
-  if (ui.spectacle) {
-    ui.view = 'cinema';
-    for (const btn of viewButtons) btn.setAttribute('aria-pressed', String(btn.dataset.view === 'cinema'));
-    setView();
-  }
-}
-
 const ambient = createAmbient({
   // la souris a fait paraître le bouton alors que l'interface était cachée
   exit() {
-    if (ui.spectacle) setSpectacle(false);
-    else document.body.classList.remove('ui-hidden');
+    document.body.classList.remove('ui-hidden');
   },
   onStart() {
-    if (ui.spectacle) setSpectacle(false);
     setPause(false);
     viewButtons.find((btn) => btn.dataset.view === 'cinema').click();
     controls.enabled = false; // un geste de la souris ne doit pas figer la caméra
@@ -438,8 +421,19 @@ const ambient = createAmbient({
 });
 document.getElementById('loop').addEventListener('click', () => ambient.start());
 
+// au survol ou au clavier, une phrase dit ce que fait le bouton
+const dock = document.querySelector('.dock');
+const hintEl = document.getElementById('hint');
+// la barre passe sur deux ou trois lignes selon la largeur : le panneau se pose au-dessus
+new ResizeObserver(() => document.body.style.setProperty('--dock-h', `${dock.offsetHeight}px`)).observe(dock);
+const explain = (e) => { hintEl.textContent = e.target.closest?.('[data-hint]')?.dataset.hint || ''; };
+dock.addEventListener('pointerover', explain);
+dock.addEventListener('focusin', explain);
+dock.addEventListener('pointerleave', () => { hintEl.textContent = ''; });
+dock.addEventListener('focusout', () => { hintEl.textContent = ''; });
+
 addEventListener('keydown', (e) => {
-  if (ambient.looping && ['KeyH', 'KeyS', 'Escape'].includes(e.code)) {
+  if (ambient.looping && ['KeyH', 'Escape'].includes(e.code)) {
     ambient.stop();
     return;
   }
@@ -451,11 +445,7 @@ addEventListener('keydown', (e) => {
     setPause(!ui.pause);
     e.preventDefault();
   }
-  if (e.code === 'KeyH') {
-    if (ui.spectacle) setSpectacle(false);
-    else document.body.classList.toggle('ui-hidden');
-  }
-  if (e.code === 'KeyS') setSpectacle(!ui.spectacle);
+  if (e.code === 'KeyH') document.body.classList.toggle('ui-hidden');
   if (e.code === 'KeyM') metricsBtn.click();
   if (e.code === 'KeyV') {
     const view = ui.view === 'oiseau' ? 'sol' : 'oiseau';
@@ -512,7 +502,7 @@ renderer.setAnimationLoop((now) => {
         worker.postMessage({
           type: 'step',
           dt: pendingTime,
-          params: { speedScale: PARAMS.speedScale, wind: PARAMS.wind, spectacle: PARAMS.spectacle, waveSpeed: PARAMS.waveSpeed },
+          params: { speedScale: PARAMS.speedScale, wind: PARAMS.wind, waveSpeed: PARAMS.waveSpeed },
           measure: measureDue,
         });
         pendingTime = 0;

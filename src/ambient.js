@@ -1,4 +1,4 @@
-// « En boucle » : la journée recommence sans fin, sans boutons, écran maintenu allumé.
+// « Plein écran sans fin » : la journée recommence sans fin, sans boutons, écran maintenu allumé.
 // Et, dès que l'interface est cachée, la souris fait paraître un bouton pour en sortir.
 const NIGHT = 25; // s entre le dernier oiseau couché et l'aube suivante
 const SHOW = 3000; // ms d'affichage du bouton après le dernier mouvement
