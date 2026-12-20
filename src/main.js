@@ -75,6 +75,7 @@ const birdUniforms = {
 const birdMaterial = createBirdMaterial(birdUniforms);
 
 const falconMesh = createFalcon();
+const prey = new THREE.Vector3();
 scene.add(falconMesh);
 
 // le post-traitement rend hors écran : sans ces échantillons, l'anti-crénelage serait perdu
@@ -570,9 +571,20 @@ renderer.setAnimationLoop((now) => {
     // lookAt oriente l'axe +z (le bec) vers la cible
     falconMesh.lookAt(f.pos[0] + f.vel[0], f.pos[1] + f.vel[1], f.pos[2] + f.vel[2]);
     // signe négatif : l'aile intérieure au virage s'abaisse ; en piqué le roulis s'efface
-    falconMesh.rotateZ(-(f.bank || 0) * (1 - (f.fold || 0) * 0.7));
-    wingPhase += dt * 24; // ≈ 4 battements par seconde
-    falconMesh.userData.pose(wingPhase, f.flap ?? 1, f.fold || 0);
+    const roll = -(f.bank || 0) * (1 - (f.fold || 0) * 0.7);
+    falconMesh.rotateZ(roll);
+    const step = ui.pause ? 0 : dt;
+    wingPhase += step * 24; // ≈ 4 battements par seconde
+    // la proie, vue depuis le faucon : il la fixe, et sort les serres quand elle est à portée
+    let gaze = null, striking = false;
+    if (f.target !== undefined && f.phase !== 'ressource' && renderState.pos[f.target * 3 + 1] > -1) {
+      prey.fromArray(renderState.pos, f.target * 3);
+      striking = f.phase === 'pique' && prey.distanceTo(falconMesh.position) < 22;
+      falconMesh.updateMatrixWorld();
+      gaze = falconMesh.worldToLocal(prey);
+    }
+    falconMesh.userData.pose(wingPhase, f.flap ?? 1, f.fold || 0,
+      { dt: step, gaze, striking, bank: f.bank || 0, roll });
   }
 
   pointerPlane.constant = -director.focus.y;

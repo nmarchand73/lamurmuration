@@ -24,6 +24,7 @@ function postState(doMeasure) {
       bank: flock.falcon.bank,
       flap: flock.falcon.flap,
       fold: flock.falcon.fold,
+      target: flock.falcon.target,
     },
     centroid: flock.centroid(),
     meanVelocity: flock.meanVelocity(),
