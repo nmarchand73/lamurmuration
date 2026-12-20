@@ -307,3 +307,36 @@ body.cine .brand {
 body.cine .brand { column-gap: 16px; flex-wrap: wrap; align-content: center; }
 body.cine .brand h1 { font-size: clamp(22px, 2.4vw, 30px); }
 .brand, .dock, .panel, #hud { z-index: 2; }
+
+/* le portrait, sous le titre : un médaillon qui s'ouvre en grand */
+.brand #portrait {
+  display: block;
+  width: 56px;
+  height: 56px;
+  margin-top: 10px;
+  padding: 0;
+  border: 2px solid rgba(232, 163, 106, 0.75);
+  border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
+  pointer-events: auto;
+}
+#portrait img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
+#portrait:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+body.cine .brand #portrait { width: 44px; height: 44px; margin: 0; }
+#closeup {
+  width: min(720px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0 0 14px;
+  text-align: center;
+  color: var(--ink);
+  background: rgba(12, 10, 16, 0.94);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+#closeup::backdrop { background: rgba(0, 0, 0, 0.6); }
+#closeup figure { margin: 0 0 12px; }
+#closeup img { width: 100%; max-height: calc(100vh - 220px); object-fit: cover; object-position: 50% 30%; display: block; }
+#closeup figcaption { padding: 12px 20px 0; font-size: 14px; line-height: 1.5; }
+#closeup strong { display: block; font: 500 20px "Iowan Old Style", Palatino, serif; color: var(--focus); }
+#closeup button { min-height: 34px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--ink); font: inherit; cursor: pointer; }

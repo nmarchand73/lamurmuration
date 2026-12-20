@@ -14,7 +14,21 @@
   <div id="scene"></div>
   <header class="brand">
     <h1>La murmuration</h1>
+    <button type="button" id="portrait" aria-haspopup="dialog" aria-label="Photo d’un étourneau" title="Photo d’un étourneau">
+      <img src="/etourneau.jpg" alt="">
+    </button>
   </header>
+  <dialog id="closeup" aria-labelledby="closeup-title">
+    <figure>
+      <img src="/etourneau.jpg" alt="Un étourneau sansonnet de profil, au plumage à reflets verts, violets et dorés, piqueté de clair">
+      <figcaption>
+        <strong id="closeup-title">L’étourneau sansonnet</strong>
+        Vert et violet : ces reflets viennent de la structure des plumes, et changent avec la lumière.
+        Les pointes claires et dorées du plumage d’hiver s’usent peu à peu jusqu’au printemps.
+      </figcaption>
+    </figure>
+    <form method="dialog"><button>Fermer</button></form>
+  </dialog>
   <section id="story" title="Cliquer pour le fait suivant">
     <div id="frieze" aria-hidden="true" hidden></div>
     <h2><span id="subtitle">La murmuration</span> <small id="count"></small></h2>

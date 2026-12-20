@@ -450,6 +450,9 @@ const ambient = createAmbient({
 document.getElementById('loop').addEventListener('click', () => ambient.start());
 
 // au survol ou au clavier, une phrase dit ce que fait le bouton
+const closeup = document.getElementById('closeup');
+document.getElementById('portrait').addEventListener('click', () => closeup.showModal());
+closeup.addEventListener('click', (e) => { if (e.target === closeup) closeup.close(); });
 const dock = document.querySelector('.dock');
 const hintEl = document.getElementById('hint');
 // la barre passe sur deux ou trois lignes selon la largeur : le panneau se pose au-dessus

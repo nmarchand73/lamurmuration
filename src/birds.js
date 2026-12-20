@@ -226,7 +226,13 @@ const birdFragment = /* glsl */ `
     float breast = smoothstep(-0.01, 0.05, vLocal.z) * (1.0 - smoothstep(0.08, 0.11, vLocal.z));
     vec3 irid = mix(vec3(0.001, 0.007, 0.006), vec3(0.01, 0.002, 0.015), breast);
     float shine = 0.3 + rim * 0.5 + pow(max(dot(n, normalize(uSunDir + viewDir)), 0.0), 8.0) * 0.8;
-    lit += irid * shine * uIridescence * (1.0 - isWing) * near;
+    lit += irid * 1.8 * shine * uIridescence * (1.0 - isWing) * near;
+
+    // reflets dorés : le soleil bas sur les pointes chamois du plumage d'hiver. Un éclat quand
+    // l'angle renvoie le soleil vers l'oeil (l'aile qui bat scintille), atténué au loin.
+    float glint = pow(max(dot(n, normalize(uSunDir + viewDir)), 0.0), 14.0);
+    lit += vec3(1.0, 0.58, 0.14) * (glint * 0.16 + ndl * ndl * ndl * 0.035)
+      * (0.25 + 0.75 * near) * (0.4 + 1.2 * vSeed) * uIridescence;
 
     // ailes et queue gris-brun, plus claires que le corps ; bord de fuite liseré de chamois
     float span = clamp(abs(vLocal.x) / 0.214, 0.0, 1.0);
@@ -234,9 +240,9 @@ const birdFragment = /* glsl */ `
     float light = 0.55 + 0.45 * wrap;
     lit += vec3(0.05, 0.037, 0.026) * max(isWing * (1.0 - 0.45 * span), tail) * light * (0.35 + 0.65 * near);
     float feather = smoothstep(0.4, 1.0, sin((abs(vLocal.x) * 0.9 - vLocal.z * 0.45) * 330.0));
-    lit += vec3(0.012, 0.009, 0.006) * feather * isWing * near;
+    lit += vec3(0.026, 0.017, 0.006) * feather * isWing * near;
     float edge = smoothstep(-0.03, -0.062, vLocal.z - abs(vLocal.x) * -0.02);
-    lit += vec3(0.07, 0.05, 0.03) * edge * isWing * (1.0 - span) * near;
+    lit += vec3(0.13, 0.085, 0.028) * edge * isWing * (1.0 - span) * near;
 
     // moucheté crème : dense sur le ventre et la poitrine, plus fin et chamois sur le dos
     float belly = 1.0 - smoothstep(-0.012, 0.012, vLocal.y);
@@ -248,7 +254,7 @@ const birdFragment = /* glsl */ `
       dot(cell, vec3(57.1, 91.7, 213.7)))) * 43758.5453) - 0.5;
     float spot = chosen * (1.0 - smoothstep(0.18, mix(0.45, 0.6, belly), length(fract(grain) - 0.5 - jitter * 0.55)));
     float close = 1.0 - smoothstep(5.0, 20.0, vFogDepth);
-    lit += mix(vec3(0.16, 0.1, 0.05), vec3(0.34, 0.3, 0.23), belly) * spot * (1.0 - isWing) * (1.0 - tail) * close;
+    lit += mix(vec3(0.4, 0.23, 0.06), vec3(0.34, 0.3, 0.23), belly) * spot * (1.0 - isWing) * (1.0 - tail) * close;
     lit = mix(lit, vec3(0.045, 0.03, 0.018), vBeak); // bec sombre, comme en hiver
 
     lit *= 1.0 - 0.3 * vWave;
