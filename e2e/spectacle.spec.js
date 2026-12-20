@@ -68,11 +68,11 @@ test('on suit une murmuration, on lance le faucon et on met en pause', async ({ 
   await page.keyboard.press('v');
   expect(await rider()).toBeNull();
 
-  // le coucher interdit la chasse ; « Nouvelle soirée » rend le vol entier
+  // le faucon reste disponible au coucher ; « Nouvelle soirée » rend le vol entier
   await page.getByRole('button', { name: 'Coucher' }).click();
   const resume = page.getByRole('button', { name: 'Reprendre' });
   if (await resume.count()) await resume.click();
-  await expect(page.getByRole('button', { name: 'Lâcher le faucon' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Lâcher le faucon' })).toBeEnabled();
   await expect.poll(async () => (await page.evaluate(() => window.murmuration.roost)).landed, { timeout: 30000 }).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Nouvelle soirée' }).click();
   await expect(page.getByRole('button', { name: 'Lâcher le faucon' })).toBeEnabled();

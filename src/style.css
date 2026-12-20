@@ -200,6 +200,22 @@ body.looping.pointing canvas { cursor: default; }
   .group, .panel, #hud { backdrop-filter: none; }
 }
 
+/* l'heure estimée : toujours visible, même quand l'interface est cachée */
+#clock {
+  position: fixed;
+  top: 22px;
+  right: 24px;
+  margin: 0;
+  font-family: "Iowan Old Style", Palatino, "Palatino Linotype", serif;
+  font-size: 22px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  z-index: 2;
+}
+body.cine #clock { top: 0; height: var(--bar); display: flex; align-items: center; }
+
 /* vue Cinéma : format large 2,39:1 */
 body::before, body::after {
   content: '';

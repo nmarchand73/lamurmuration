@@ -6,6 +6,7 @@ import { createRide } from './ride.js';
 import { createLight } from './light.js';
 import { contextOf } from './cinema.js';
 import { createAmbient } from './ambient.js';
+import { createClock } from './clock.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -233,7 +234,6 @@ function rebuild() {
   renderState.roost = { on: false, flying: ui.birds, landed: 0 };
   // appelé avant la déclaration des boutons : on les retrouve par leur identifiant
   document.getElementById('roost').textContent = 'Coucher';
-  document.getElementById('falcon').disabled = false;
   const geometry = birdGeometry.clone();
   const seeds = makeSeeds(ui.birds);
   attrs = bindFlockAttributes(geometry, renderState.pos, renderState.vel, renderState.roll, seeds, renderState.agit);
@@ -271,6 +271,8 @@ function rebuild() {
 let wingPhase = 0;
 const ride = createRide(camera, { still: reducedMotion });
 const light = createLight(camera, gradePass.uniforms, bloom);
+const clock24 = createClock();
+const clockEl = document.getElementById('clock');
 const director = createDirector(camera, controls, { still: reducedMotion });
 
 function setView() {
@@ -361,10 +363,8 @@ function showDay(step) {
   dayStep = step;
   subtitle.textContent = step ? DAY_STEPS[step] : 'Étourneaux au crépuscule';
   roostBtn.disabled = Boolean(step);
-  falconBtn.disabled = Boolean(step) && step !== 'soir';
   if (!step && renderState.roost.on) {
     roostBtn.textContent = 'Nouvelle soirée';
-    falconBtn.disabled = true;
   }
 }
 function startDay() {
@@ -379,7 +379,6 @@ roostBtn.addEventListener('click', () => {
     return;
   }
   roostBtn.textContent = 'Nouvelle soirée';
-  falconBtn.disabled = true;
   if (worker) worker.postMessage({ type: 'roost' });
   else flock.startRoost();
 });
@@ -397,7 +396,12 @@ soundBtn.addEventListener('click', () => {
 for (const btn of viewButtons) {
   btn.addEventListener('click', () => {
     const again = ui.view === 'oiseau' && btn.dataset.view === 'oiseau';
+    // le film commence à l'aube, sauf s'il y a déjà une journée ou un coucher en cours
+    const night = renderState.roost.landed >= renderState.n;
+    const opening = btn.dataset.view === 'cinema' && ui.view !== 'cinema'
+      && !renderState.day && (!renderState.roost.on || night);
     ui.view = btn.dataset.view;
+    if (opening) startDay();
     for (const other of viewButtons) other.setAttribute('aria-pressed', String(other === btn));
     setView();
     if (again) ride.swap(renderState); // second clic : un autre oiseau
@@ -614,6 +618,10 @@ renderer.setAnimationLoop((now) => {
     controls.update();
   }
   light.update(real, contextOf(renderState), director.shot);
+  const { day, roost } = renderState;
+  const moment = day || (!roost.on ? 'calme' : roost.landed >= renderState.n ? 'nuit' : 'coucher');
+  const time = clock24(ui.pause ? 0 : real, moment);
+  if (time !== clockEl.textContent) clockEl.textContent = time;
   world.update(camera, birdUniforms.uTime.value);
   gradePass.uniforms.uTime.value = birdUniforms.uTime.value;
   composer.render();

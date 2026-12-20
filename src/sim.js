@@ -237,7 +237,6 @@ export class Flock {
     if (this.roost || this.day) return;
     const [x, , z] = this.centroid();
     this.roost = { angle: Math.hypot(x, z) > 5 ? Math.atan2(z, x) : -Math.PI / 2, next: 0, batches: 0 };
-    this.falcon.active = false;
   }
 
   sendBatch() {
@@ -501,8 +500,7 @@ export class Flock {
   // Chasse : le faucon pique sur un oiseau du bord, le dépasse, remonte puis recommence.
   // Stratégie choisie pour ce projet, sans observations à l'appui. Aucun oiseau n'est capturé.
   attack() {
-    // à la tombée du soir, plus de chasse ; en journée, seulement une fois le vol rassemblé
-    if (this.roost || (this.day && this.dayPhase() !== 'soir')) return;
+    // il vient quand on l'appelle : en journée, au champ ou pendant le coucher
     const c = this.centroid();
     const f = this.falcon;
     const a = this.rand() * Math.PI * 2;
@@ -528,9 +526,12 @@ export class Flock {
   chooseTarget() {
     const f = this.falcon;
     let best = -Infinity;
+    f.target = 0;
     for (let k = 0; k < 40; k++) {
       const i = Math.floor(this.rand() * this.n);
-      const d = Math.hypot(this.pos[i * 3] - f.pos[0], this.pos[i * 3 + 1] - f.pos[1], this.pos[i * 3 + 2] - f.pos[2]);
+      // caché dans les roseaux : on vise son perchoir
+      const at = this.state[i] === 2 ? this.perch : this.pos;
+      const d = Math.hypot(at[i * 3] - f.pos[0], at[i * 3 + 1] - f.pos[1], at[i * 3 + 2] - f.pos[2]);
       const score = this.border[i] * 40 - d;
       if (score > best) { best = score; f.target = i; }
     }
@@ -543,7 +544,9 @@ export class Flock {
     if (!f.active) return;
     const p = this.p;
     const i = f.target;
-    const to = [0, 1, 2].map((k) => this.pos[i * 3 + k] - f.pos[k]);
+    const gone = this.state[i] === 2;
+    const at = gone ? this.perch : this.pos;
+    const to = [0, 1, 2].map((k) => at[i * 3 + k] - f.pos[k]);
     const dist = Math.hypot(...to);
     let speed = Math.hypot(...f.vel) || 1;
     const u = f.vel.map((v) => v / speed);
@@ -564,7 +567,7 @@ export class Flock {
     } else if (f.phase === 'pique') {
       // interception : viser là où l'oiseau sera
       const lead = Math.min(1, dist / speed);
-      want = to.map((v, k) => v + this.vel[i * 3 + k] * lead);
+      want = to.map((v, k) => v + (gone ? 0 : this.vel[i * 3 + k] * lead));
       fold = 1;
       const ahead = to[0] * u[0] + to[1] * u[1] + to[2] * u[2];
       // distance au segment parcouru pendant ce pas : à 50 m/s on saute la cible

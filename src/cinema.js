@@ -443,7 +443,7 @@ export function createMontage({ still = false } = {}) {
       const next = contextOf(state);
       let fresh = false;
       // un nouveau contexte coupe vite, sauf pour laisser finir une image à peine posée
-      if (!name || (next !== context && (age > 2.5 || next === 'faucon'))) {
+      if (!name || (next !== context && (age > 2.5 || next === 'faucon' || next === 'aube'))) {
         context = next;
         index = 0;
         cut(ctx);

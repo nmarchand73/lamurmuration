@@ -9,7 +9,7 @@ test('le soir, le vol se vide par paquets dans la roselière', (t) => {
   for (let s = 0; s < 600; s++) flock.step(dt);
   flock.startRoost();
   flock.attack();
-  assert.equal(flock.falcon.active, false, 'pas de chasse pendant le coucher');
+  assert.equal(flock.falcon.active, true, 'le faucon vient aussi pendant le coucher');
 
   let elapsed = 0, early = 0;
   while (flock.landed < flock.n && elapsed < 120) {

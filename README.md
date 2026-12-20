@@ -24,7 +24,13 @@ Recherche faite le 16/12/2026.
 
 ## Le faucon
 
+Il vient dès qu'on l'appelle (bouton ou touche F), à toute heure : au champ, au départ, pendant le coucher. Seuls les oiseaux en vol le fuient.
+
 Il fixe sa proie par saccades, la tête à l'horizontale quand le corps s'incline ; cligne, crie, respire. La queue s'éventaille pour virer, et à moins de 22 m en piqué il jette ses serres en avant, ouvre le bec et les ailes (`src/falcon.js`). Ces gestes sont une mise en scène : ils n'ont pas été calés sur des mesures.
+
+## Heure et film
+
+Cliquer sur « Cinéma » lance la journée depuis l'aube (sauf si une journée ou un coucher est en cours). L'heure en haut à droite est une estimation pour une journée d'hiver, saison des grands dortoirs : la simulation comprime 8 h → 17 h 45 en six minutes environ (`src/clock.js`).
 
 ## Écran d'ambiance
 

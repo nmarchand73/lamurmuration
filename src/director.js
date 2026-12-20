@@ -31,6 +31,13 @@ export function createDirector(camera, controls, { still = false } = {}) {
     const [x, y, z] = state.centroid;
     const [vx, , vz] = state.meanVelocity;
     previous.copy(focus);
+    // le sujet a sauté (l'aube d'une nouvelle journée) : on ne traverse pas le paysage, on coupe
+    if (Math.hypot(x - focus.x, z - focus.z) > 100) {
+      focus.set(x, y, z);
+      previous.copy(focus);
+      speed.set(0, 0, 0);
+      montage.reset(view);
+    }
     const k = 1.8;
     speed.x += ((x + vx * 0.8 - focus.x) * k * k - 2 * k * speed.x) * dt;
     speed.y += ((y - focus.y) * k * k - 2 * k * speed.y) * dt;
